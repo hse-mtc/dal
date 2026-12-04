@@ -191,6 +191,7 @@ class UserSerializer(serializers.ModelSerializer):
             "all_permissions",
             "campuses",
             "is_superuser",
+            "is_staff",
             "person",
         ]
 

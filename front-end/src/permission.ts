@@ -5,7 +5,7 @@ import "nprogress/nprogress.css"; // progress bar style
 import router from "@/router";
 import { UserModule } from "@/store";
 import getPageTitle from "@/utils/get-page-title";
-import { hasPermission } from "@/utils/permissions";
+import { hasPermission, isApplicantOnly } from "@/utils/permissions";
 // eslint-disable-next-line import/no-duplicates
 import { constantRoutes } from "@/router";
 
@@ -26,11 +26,17 @@ router.beforeEach((to, from, next) => {
 
   if (UserModule.accessToken) {
     UserModule.getUser().then(response => {
+      if (to.path === "/my-materials/"
+        && !hasPermission(to.meta.permissions)
+        && hasPermission(["applicants.get.all"])) {
+        next({ name: "applications" });
+        return;
+      }
       if (to.name === "Login") {
         next({ path: "/" });
       }
       const route = constantRoutes.find(elem => elem.path === "/");
-      if ((APPLICANTLIST.indexOf(to.path) === -1) && hasPermission(["applicant.applicant.self"]) && !to.path.includes("change-password") && !UserModule.isSuperuser) {
+      if ((APPLICANTLIST.indexOf(to.path) === -1) && isApplicantOnly() && !to.path.includes("change-password")) {
         if (route) {
           route.redirect = "/applicant-homepage/";
         }
