@@ -11,9 +11,14 @@
       <Breadcrumb class="breadcrumb-container" />
 
       <div class="right-menu">
-        <el-popover v-model="birthdaysVisible" width="500" placement="bottom-end">
+        <el-popover
+          v-if="canReadStudentBirthdays || canReadTeacherBirthdays"
+          v-model="birthdaysVisible"
+          width="500"
+          placement="bottom-end"
+        >
           <div class="birthdays-list">
-            <div class="teachers">
+            <div v-if="canReadTeacherBirthdays" class="teachers">
               <el-divider content-position="left" class="title">
                 Преподаватели
               </el-divider>
@@ -31,7 +36,7 @@
                 <SvgIcon icon-class="sad" />
               </span>
             </div>
-            <div class="students">
+            <div v-if="canReadStudentBirthdays" class="students">
               <el-divider content-position="left" class="title">
                 Студенты
               </el-divider>
@@ -126,6 +131,12 @@ export default {
     anyBirthday() {
       return this.students?.length > 0 || this.teachers.length > 0;
     },
+    canReadStudentBirthdays() {
+      return hasPermission(["student-birthday-alert.get.milfaculty"]);
+    },
+    canReadTeacherBirthdays() {
+      return hasPermission(["teacher-birthday-alert.get.all"]);
+    },
   },
   async created() {
     if (!hasPermission(["applicant.applicant.self"])) {
@@ -152,8 +163,12 @@ export default {
     },
     async fetchBirthdays() {
       try {
-        this.students = (await getStudentBirthdays()).data;
-        this.teachers = (await getTeacherBirthdays()).data;
+        if (this.canReadStudentBirthdays) {
+          this.students = (await getStudentBirthdays()).data;
+        }
+        if (this.canReadTeacherBirthdays) {
+          this.teachers = (await getTeacherBirthdays()).data;
+        }
       } catch (err) {
         getError("информации о днях рождения", err.response?.status);
       }

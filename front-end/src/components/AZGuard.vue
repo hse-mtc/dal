@@ -1,6 +1,5 @@
 <script>
-import { hasPermission } from "@/utils/permissions";
-import { UserModule } from "@/store";
+import { hasPermission, isApplicantOnly } from "@/utils/permissions";
 
 export default {
   name: "AZGuard",
@@ -15,9 +14,6 @@ export default {
     },
   },
   computed: {
-    isSuperuser() {
-      return UserModule.isSuperuser;
-    },
     disabled() {
       return this.disable && !hasPermission(this.permissions);
     },
@@ -25,7 +21,7 @@ export default {
   render() {
     return this.$scopedSlots.default
       && (this.disable || hasPermission(this.permissions))
-      && !((this.permissions.length === 0) && !this.isSuperuser && hasPermission(["applicant.applicant.self"]))
+      && !((this.permissions.length === 0) && isApplicantOnly())
       ? this.$scopedSlots.default({ disabled: this.disabled })
       : null;
   },

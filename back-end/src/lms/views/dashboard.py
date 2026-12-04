@@ -11,6 +11,8 @@ from lms.models.marks import Mark
 from lms.models.absences import Absence
 from lms.models.lessons import Lesson
 from lms.models.students import Student
+from lms.utils.mixins import StudentQuerySetScopingMixin
+from lms.views.students import StudentPermission
 
 from lms.serializers.students import (
     StudentBasicInfoSerializer,
@@ -19,37 +21,45 @@ from lms.serializers.students import (
 )
 
 
-@extend_schema(tags=["students"])
-class StudentBasicInfoViewSet(ReadOnlyModelViewSet):
+class StudentReadOnlyViewSet(StudentQuerySetScopingMixin, ReadOnlyModelViewSet):
     queryset = Student.objects.order_by("surname", "name", "patronymic", "id")
+    permission_classes = [StudentPermission]
+    scoped_permission_class = StudentPermission
+    http_method_names = ["get", "head", "options"]
+
+
+@extend_schema(tags=["students"])
+class StudentBasicInfoViewSet(StudentReadOnlyViewSet):
     serializer_class = StudentBasicInfoSerializer
 
 
 @extend_schema(tags=["students"])
-class StudentExtraInfoViewSet(ReadOnlyModelViewSet):
-    queryset = Student.objects.order_by("surname", "name", "patronymic", "id")
+class StudentExtraInfoViewSet(StudentReadOnlyViewSet):
     serializer_class = StudentExtraInfoSerializer
 
 
 @extend_schema(tags=["students"])
-class StudentSkillsView(ReadOnlyModelViewSet):
-    queryset = Student.objects.order_by("surname", "name", "patronymic", "id")
+class StudentSkillsView(StudentReadOnlyViewSet):
     serializer_class = StudentSkillsSerializer
 
 
 @extend_schema(tags=["students"])
-class StudentPerformanceView(APIView):
+class StudentPerformanceView(StudentQuerySetScopingMixin, APIView):
+    queryset = Student.objects.all()
+    permission_classes = [StudentPermission]
+    scoped_permission_class = StudentPermission
     # pylint:disable=("invalid-name")
     def get(self, request: Request, pk: int) -> Response:
+        student = self.get_object()
         date_range = get_current_semester_range()
-        marks = Mark.objects.filter(student=pk).select_related(
+        marks = Mark.objects.filter(student=student).select_related(
             "lesson", "lesson__subject"
         )
         lessons = Lesson.objects.filter(date__range=date_range).select_related(
             "subject"
         )
         absences_dates = Absence.objects.filter(
-            student=pk, date__range=date_range
+            student=student, date__range=date_range
         ).values_list("date", flat=True)
         student_subject_marks = {}
         subject_dates = {}

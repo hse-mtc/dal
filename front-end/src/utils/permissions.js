@@ -43,6 +43,12 @@ export function hasPermission(permissions) {
   return true;
 }
 
+export function isApplicantOnly() {
+  return !UserModule.isSuperuser
+    && hasPermission(["applicant.applicant.self"])
+    && !hasPermission(["applicants.get.all"]);
+}
+
 export function getDisciplinePersonsFilters(entity, method) {
   const {
     personMilfaculty, personMilgroup, personType, personId,
