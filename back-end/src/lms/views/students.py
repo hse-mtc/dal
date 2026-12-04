@@ -46,7 +46,7 @@ from lms.filters.students import (
     NoteFilter,
 )
 
-from lms.utils.mixins import QuerySetScopingMixin
+from lms.utils.mixins import QuerySetScopingMixin, StudentQuerySetScopingMixin
 
 from lms.types.personnel import Personnel
 
@@ -65,6 +65,13 @@ class StudentPermission(BasePermission):
         Permission.Scope.MILGROUP,
         Permission.Scope.SELF,
     ]
+
+
+class StudentPersonalDataPermission(BasePermission):
+    permission_class = "student-personal-data"
+    view_name_rus = "Личные данные студентов"
+    methods = ["patch"]
+    scopes = StudentPermission.scopes
 
 
 class ActivatePermission(BasePermission):
@@ -91,7 +98,7 @@ class StudentPageNumberPagination(pagination.PageNumberPagination):
 
 
 @extend_schema(tags=["students"])
-class StudentViewSet(QuerySetScopingMixin, ModelViewSet):
+class StudentViewSet(StudentQuerySetScopingMixin, ModelViewSet):
     # pylint: disable=too-many-public-methods
     queryset = Student.objects.order_by("surname", "name", "patronymic", "id")
 
@@ -114,33 +121,6 @@ class StudentViewSet(QuerySetScopingMixin, ModelViewSet):
         if self.action in mutate_actions:
             return StudentMutateSerializer
         return StudentSerializer
-
-    def handle_scope_milfaculty(self, personnel: Personnel):
-        match personnel:
-            case Student() | Teacher():
-                milfaculty = personnel.milfaculty
-            case _:
-                assert False, "Unhandled Personnel type"
-
-        return self.queryset.filter(milgroup__milfaculty=milfaculty)
-
-    def handle_scope_milgroup(self, personnel: Personnel):
-        match personnel:
-            case Student():
-                return self.queryset.filter(milgroup=personnel.milgroup)
-            case Teacher():
-                return self.queryset.filter(milgroup__in=personnel.milgroups)
-            case _:
-                assert False, "Unhandled Personnel type"
-
-    def handle_scope_self(self, personnel: Personnel):
-        match personnel:
-            case Student():
-                return self.queryset.filter(user=personnel.user)
-            case Teacher():
-                return self.queryset.none()
-            case _:
-                assert False, "Unhandled Personnel type"
 
     @action(detail=False, methods=["patch"], permission_classes=[permissions.AllowAny])
     def registration(self, request):

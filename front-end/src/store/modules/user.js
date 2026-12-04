@@ -28,6 +28,7 @@ class User extends VuexModule {
   }
 
   _isSuperuser = false;
+  _isStaff = false;
   _userInfoLoaded = false;
 
   @Mutation
@@ -83,6 +84,11 @@ class User extends VuexModule {
     this._isSuperuser = isSuperuser;
   }
 
+  @Mutation
+  SET_IS_STAFF(isStaff) {
+    this._isStaff = isStaff;
+  }
+
   @Action
   async login(userInfo) {
     const { email, password } = userInfo;
@@ -108,7 +114,7 @@ class User extends VuexModule {
       }
 
       const {
-        email, campuses, person, all_permissions: permissions, is_superuser: isSuperuser,
+        email, campuses, person, all_permissions: permissions, is_superuser: isSuperuser, is_staff: isStaff,
       } = data;
 
       this.SET_EMAIL(email);
@@ -116,6 +122,7 @@ class User extends VuexModule {
       this.SET_PERMISSIONS(permissions);
       this.SET_PERSON(person);
       this.SET_IS_SUPERUSER(isSuperuser);
+      this.SET_IS_STAFF(isStaff);
       this.SET_IS_LOADED(true);
     } catch (err) {
       getError("информации о пользователе", err.response.status);
@@ -131,6 +138,7 @@ class User extends VuexModule {
     this.SET_USER_ID(null);
     this.SET_PERMISSIONS([]);
     this.SET_IS_SUPERUSER(false);
+    this.SET_IS_STAFF(false);
     this.SET_IS_LOADED(false);
   }
 
@@ -164,6 +172,13 @@ class User extends VuexModule {
     }
 
     return this._isSuperuser;
+  }
+
+  get isStaff() {
+    if (!this._userInfoLoaded) {
+      UserModule.getUser();
+    }
+    return this._isStaff;
   }
 
   get personType() {

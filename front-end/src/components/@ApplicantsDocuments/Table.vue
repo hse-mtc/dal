@@ -47,6 +47,7 @@
               placement="bottom"
             >
               <a
+                v-if="isStaff"
                 :href="getApplicantAdminUrl(slotProps.data.id)"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -68,6 +69,7 @@
               :applicant-name="slotProps.data.fullname"
             />
             <el-button
+              v-if="isStaff"
               type="primary"
               size="mini"
               icon="el-icon-user"
@@ -154,9 +156,9 @@ import {
 } from "vue-property-decorator";
 import { SelectInput, SingleCheckbox, NumberInput } from "@/common/inputs";
 import { UserModule } from "@/store";
+import { hasPermission } from "@/utils/permissions";
 import { getMilSpecialtiesSelectableByProgram } from "@/api/reference-book";
 import { getApplicantAdminUrl } from "@/utils/djangoAdmin";
-import { hasPermission } from "@/utils/permissions";
 import { APPLICANT_BENEFIT_OPTIONS, applicantBenefitText } from "@/constants/applicantBenefits";
 import ApplicantDocuments from "./ApplicantDocuments.vue";
 
@@ -327,22 +329,25 @@ class ApplicantsDocuments extends Vue {
   // Кэш опций ВУС по id образовательной программы (разные строки — разные программы)
   milspecialtyOptionsByProgram = {}
 
-  fields = UserModule.email.includes("study.office")
-    ? { ...fields, benefit_bases: additionalFields.benefit_bases }
-    : {
-      ...fields,
-      ...additionalFields,
+  get isStaff() {
+    return UserModule.isStaff;
+  }
+
+  get fields() {
+    const visibleFields = { ...fields, ...additionalFields };
+    if (!["get", "post", "patch", "delete"].every(method => hasPermission([`exercise_results.${method}.all`]))) {
+      delete visibleFields.physical_entry;
     }
+    return visibleFields;
+  }
 
   checkboxesFields = checkboxesFields
-  editableFields = [
-    ...checkboxesFields,
-    "mean_grade",
-    "medical_examination",
-    "prof_psy_selection",
-    "milspecialty",
-    "benefit_bases",
-  ]
+
+  get editableFields() {
+    return hasPermission(["applicants.patch.all"])
+      ? [...checkboxesFields, "mean_grade", "medical_examination", "prof_psy_selection", "milspecialty", "benefit_bases"]
+      : [];
+  }
 
   benefitOptions = APPLICANT_BENEFIT_OPTIONS
 

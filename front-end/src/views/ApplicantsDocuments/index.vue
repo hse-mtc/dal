@@ -72,7 +72,7 @@
             :title="`Всего абитуриентов: ${entriesAmount}`"
           />
         </el-col>
-        <el-col v-if="!isStudyOffice" :span="5">
+        <el-col v-if="canExport" :span="5">
           <el-dropdown
             split-button
             type="success"
@@ -167,6 +167,7 @@ import { TextInput } from "@/common/inputs";
 import InfoTable from "@/components/@ApplicantsDocuments/Table.vue";
 import PhysicalTestModal from "@/components/@ApplicantsDocuments/PhysicalTestModal.vue";
 import { UserModule } from "@/store";
+import { hasPermission } from "@/utils/permissions";
 import { CAMPUSES, APPLICATIONS_EXPORT_OPTIONS } from "@/utils/enums";
 import DownloadFile from "@/common/DownloadFile";
 
@@ -207,9 +208,8 @@ export default {
     };
   },
   computed: {
-    isStudyOffice() {
-      // TODO(gakhromov): remove this check when permissions are done
-      return UserModule.email.includes("study.office");
+    canExport() {
+      return hasPermission(["applicants.get.all"]);
     },
     campuses() {
       return UserModule.campuses;

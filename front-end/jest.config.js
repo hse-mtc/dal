@@ -14,7 +14,7 @@ module.exports = {
   transform: {
     // process `*.vue` files with `vue-jest`
     ".*\\.(vue)$": "vue-jest",
-    ".*\\.(js)$": "babel-jest",
+    ".*\\.(js|ts)$": "babel-jest",
   },
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
