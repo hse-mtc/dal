@@ -70,9 +70,9 @@ export function findStudentExtra(id) {
   });
 }
 
-export function patchStudent(data) {
+export function patchStudent({ id, ...data }) {
   return request({
-    url: `${BASE_API_URL}${students}${data.id}/`,
+    url: `${BASE_API_URL}${students}${id}/`,
     method: "patch",
     data,
   });

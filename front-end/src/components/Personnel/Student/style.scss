@@ -36,3 +36,53 @@
     margin-top: 20px;
   }
 }
+
+@media (max-width: 767px) {
+  .student-page {
+    width: calc(100% - 24px);
+    margin-left: 12px;
+  }
+
+  .page-title {
+    font-size: 26px;
+    padding-left: 28px;
+    flex-wrap: wrap;
+    gap: 12px;
+
+    img {
+      left: 0 !important;
+    }
+  }
+
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .column {
+    width: 100%;
+
+    & + & {
+      margin-left: 0;
+      margin-top: 20px;
+    }
+  }
+
+  ::v-deep .el-form-item__label {
+    float: none;
+    display: block;
+    width: auto !important;
+    text-align: left;
+  }
+
+  ::v-deep .el-form-item__content {
+    margin-left: 0 !important;
+  }
+
+  ::v-deep .field-value {
+    overflow-wrap: anywhere;
+  }
+}
+
+::v-deep .save-error {
+  color: #b42318;
+}

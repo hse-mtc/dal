@@ -65,3 +65,14 @@
     color: #8492a6;
   }
 }
+
+@media (max-width: 767px) {
+  .general-info {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .avatar-uploader {
+    align-self: center;
+  }
+}
