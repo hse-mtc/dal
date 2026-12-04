@@ -51,6 +51,21 @@ test("accepts a complete questionnaire with optional fields and relatives empty"
   expect(validateApplicant(questionnaire())).toEqual([]);
 });
 
+test("benefit selection is optional and unknown codes point to the benefit input", () => {
+  const data = questionnaire();
+  data.milspecialty.benefit_bases = ["SVO"];
+  expect(validateApplicant(data)).toEqual([]);
+  data.milspecialty.benefit_bases = ["unknown"];
+  expect(validateApplicant(data)).toEqual([
+    expect.objectContaining({ step: "milspecialty", field: "benefit_bases" }),
+  ]);
+  expect(applicantApiErrors({ benefit_bases: { 0: ["Неизвестное основание"] } })).toEqual([
+    {
+      step: "milspecialty", field: "benefit_bases", index: null, message: "Неизвестное основание",
+    },
+  ]);
+});
+
 test("validates every field, including fields on unmounted steps and every sibling", () => {
   const data = questionnaire();
   data.about.name = " ";

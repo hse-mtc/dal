@@ -155,6 +155,7 @@ import {
   getApplicationsStudents,
   updateStudentApplicationInfo,
   updateApplicantMilspecialty,
+  updateApplicantBenefits,
   APPLICATIONS_EXPORT_LINK,
   APPLICATIONS_CSP_EXPORT_LINK,
   APPLICATIONS_DET_EXPORT_LINK,
@@ -299,6 +300,7 @@ export default {
         program_id: item.program_id,
         milspecialty: item.milspecialty,
         milspecialty_id: item.milspecialty?.id,
+        benefit_bases: item.benefit_bases || [],
         ...item.application_process,
       }));
       this.entriesAmount = data.count;
@@ -313,6 +315,8 @@ export default {
       try {
         if (key === "milspecialty") {
           await updateApplicantMilspecialty(id, value);
+        } else if (key === "benefit_bases") {
+          await updateApplicantBenefits(id, value);
         } else {
           await updateStudentApplicationInfo(id, { [key]: value });
         }

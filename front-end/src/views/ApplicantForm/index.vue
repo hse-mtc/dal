@@ -235,7 +235,7 @@ class ApplicantForm extends Vue {
           brothers: [],
           sisters: [],
           photo: { photo: null },
-          milspecialty: createData(MILSPECIALTY),
+          milspecialty: { ...createData(MILSPECIALTY), benefit_bases: [] },
           agreement: createData(AGREEMENT),
         },
     };
@@ -291,6 +291,7 @@ class ApplicantForm extends Vue {
         this.applicantData.brothers = this.parseFamilyMembers(ap_data.family.filter(member => member.type === "BR"));
         this.applicantData.sisters = this.parseFamilyMembers(ap_data.family.filter(member => member.type === "SI"));
         this.applicantData.milspecialty.milspecialty = ap_data.milspecialty.id;
+        this.applicantData.milspecialty.benefit_bases = ap_data.benefit_bases || [];
         this.$nextTick(() => {
           this.disableWatchers = false;
         });

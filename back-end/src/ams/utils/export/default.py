@@ -66,6 +66,7 @@ def _set_row_col_sizes(
     worksheet.set_column(6, 6, 15)  # Кампус
     worksheet.set_column(6, 6, 13)  # Средний балл / 100
     worksheet.set_column(7, 7, 34)  # РМО
+    worksheet.set_column(21, 21, 30)
     worksheet.set_default_row(30)  # Высота строки
     worksheet.set_row(0, 40)  # Заголовок
 
@@ -96,6 +97,7 @@ def _fill_header(
         "Выносливость",
         "ФИЗО",
         "Итог",
+        "Льготные основания",
     ]
 
     worksheet.write_row(0, 0, columns, cell_format=cell_format)
@@ -159,4 +161,5 @@ def _make_applicant_row(
     except TypeError:
         row += [(0, formats.int)]
 
+    row += [(applicant.benefit_bases_display, formats.table_center)]
     return row

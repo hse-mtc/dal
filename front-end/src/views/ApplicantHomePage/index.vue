@@ -88,6 +88,7 @@ import { UserModule } from "@/store";
 import { findApplicant, resumbmitApplicantDocs } from "@/api/applicants";
 import { dataURLtoFile } from "@/constants/applicantForm";
 import { CAMPUSES } from "@/utils/enums";
+import { applicantBenefitText } from "@/constants/applicantBenefits";
 
 export default {
   name: "ApplicantHomePage",
@@ -249,6 +250,10 @@ export default {
             {
               name: "Желаемая военная специальность",
               content: data.milspecialty.title,
+            },
+            {
+              name: "Льготные основания",
+              content: applicantBenefitText(data.benefit_bases),
             },
           ],
         },

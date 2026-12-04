@@ -61,6 +61,12 @@ export const updateStudentApplicationInfo = (id, data) => request({
   data,
 });
 
+export const updateApplicantBenefits = (id, benefitBases) => request({
+  url: `${BASE_API_URL}${applicants}${id}/`,
+  method: "PATCH",
+  data: { benefit_bases: benefitBases },
+});
+
 export const updateApplicantMilspecialty = (id, milspecialtyId) => request({
   url: `${BASE_API_URL}${applicants}${id}/milspecialty/`,
   method: "PATCH",
