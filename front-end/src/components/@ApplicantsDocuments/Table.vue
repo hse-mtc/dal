@@ -1,562 +1,249 @@
 <template>
-  <PrimeTable
-    ref="primeTable"
-    :value="data"
-    class="p-datatable-gridlines"
-    frozen-width="400px"
-    :row-hover="true"
-    auto-layout
-    scrollable
-    edit-mode="cell"
-    scroll-height="60vh"
-    @cell-edit-init="savePrevValue"
-  >
-    <PrimeColumn
-      v-for="({ abbr, title, width, rotate = true }, field) in fields"
-      :key="field"
-      :column-key="field"
-      :field="data => getCellText(data, field)"
-      :header-style="headerStyle(rotate, width)"
-      :body-style="`width: ${width}px; height: 110px`"
-      :body-class="cellBodyClass(field)"
-      :frozen="['index', 'fullname'].includes(field)"
+  <div :class="$style.root">
+    <div :class="$style.toolbar">
+      <span :class="$style.hint">Прокручивайте таблицу по горизонтали, чтобы увидеть остальные поля.</span>
+      <div :class="$style.controls">
+        <el-switch
+          :value="identityPinned"
+          active-text="Закрепить № и ФИО"
+          aria-label="Закрепить № и ФИО"
+          @change="toggleIdentityPin"
+        />
+        <el-button icon="el-icon-setting" @click="settingsVisible = true">
+          Столбцы
+        </el-button>
+      </div>
+    </div>
+    <el-table
+      ref="table"
+      :data="data"
+      row-key="id"
+      border
+      :fit="false"
+      height="60vh"
+      :class="$style.table"
+      empty-text="Поступающие не найдены"
+      @header-dragend="onResize"
     >
-      <template #header>
-        <div>
-          <el-popover
-            v-if="abbr"
-            placement="top-start"
-            trigger="hover"
-            :content="title"
-          >
-            <span slot="reference">{{ abbr }}</span>
-          </el-popover>
-          <span v-else>{{ title }}</span>
-        </div>
-      </template>
-
-      <template #body="slotProps">
-        <template v-if="field === 'index'">
-          <div :class="$style.indexCell">
-            <span>
-              {{ startIndex + slotProps.index + 1 }}
-            </span>
-            <el-tooltip
-              effect="dark"
-              content="Открыть в Django Admin"
-              placement="bottom"
-            >
-              <a
-                :href="getApplicantAdminUrl(slotProps.data.id)"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Открыть в Django Admin"
-                :class="$style.adminButton"
-                @click.stop
-              >
-                <i class="el-icon-setting" />
-              </a>
-            </el-tooltip>
-          </div>
+      <el-table-column
+        v-for="column in visibleColumns"
+        :key="column.key"
+        :column-key="column.key"
+        :prop="column.key"
+        :label="column.title"
+        :header-align="column.key === 'index' ? 'center' : 'left'"
+        :width="settings.widths[column.key]"
+        :min-width="column.minWidth"
+        :fixed="identityPinned && column.required"
+      >
+        <template #header>
+          <span :title="column.description">{{ column.title }}</span>
         </template>
-        <template v-else-if="field === 'fullname'">
-          <div :class="$style.fullnameCell">
-            <span>{{ getCellText(slotProps.data, field) }}</span>
+        <template #default="{ row, $index }">
+          <div v-if="column.key === 'index'" :class="$style.indexCell">
+            <span>{{ startIndex + $index + 1 }}</span>
+            <a
+              v-if="showAdminLink"
+              :href="getApplicantAdminUrl(row.id)"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Открыть в Django Admin"
+              :class="$style.adminButton"
+            ><i class="el-icon-setting" /></a>
+          </div>
+          <div v-else-if="column.key === 'fullname'" :class="$style.fullnameCell">
+            <span>{{ row.fullname }}</span>
             <el-button
+              v-if="showCreateStudent"
               type="primary"
-              size="mini"
+              size="small"
               icon="el-icon-user"
-              @click.stop="navigateToApplicantToStudent(slotProps.data)"
+              @click="navigateToApplicantToStudent(row)"
             >
               Создать студента
             </el-button>
           </div>
-        </template>
-        <template v-else-if="field === 'physical_entry'">
           <el-button
-            size="mini"
+            v-else-if="column.key === 'physical_entry' && editableKeys.includes('physical_entry')"
+            size="small"
             icon="el-icon-edit"
-            @click.stop="onOpenPhysicalModal(slotProps.data)"
+            @click="onOpenPhysicalModal(row)"
+          >
+            Ввести
+          </el-button>
+          <ApplicantCell
+            v-else
+            :row="row"
+            :column="column"
+            :editable="editableKeys.includes(column.key)"
+            :options="column.key === 'milspecialty' ? milspecialtyOptionsFor(row) : column.options"
+            :on-change="onChange"
           />
         </template>
-        <template v-else>
-          {{ getCellText(slotProps.data, field) }}
-        </template>
-      </template>
-
-      <template
-        v-if="editableFields.includes(field)"
-        #editor="{ data: editorData }"
-      >
-        <SelectInput
-          v-if="field === 'milspecialty'"
-          v-model="editorData.milspecialty_id"
-          :options="milspecialtyOptionsFor(editorData)"
-          :clearable="false"
-          @change="onUpdateMilspecialty(editorData, $event)"
-        />
-
-        <SelectInput
-          v-if="field === 'medical_examination'"
-          v-model="editorData[field]"
-          :options="medicalExaminationOptions"
-          :clearable="true"
-          @change="onUpdate(editorData, field, $event)"
-        />
-
-        <SelectInput
-          v-if="field === 'prof_psy_selection'"
-          v-model="editorData[field]"
-          :options="profPsySelection"
-          :clearable="true"
-          @change="onUpdate(editorData, field, $event)"
-        />
-
-        <SingleCheckbox
-          v-if="checkboxesFields.includes(field)"
-          v-model="editorData[field]"
-          :checkbox-label="editorData[field] ? 'Есть' : 'Нет'"
-          @change="onUpdate(editorData, field, $event)"
-        />
-
-        <NumberInput
-          v-if="field === 'mean_grade'"
-          v-model="editorData[field]"
-          :controls="false"
-          :max="10"
-          :min="0"
-          :min-fraction-digits="2"
-          :max-fraction-digits="2"
-          @change="onUpdate(editorData, field, $event || 0)"
-        />
-      </template>
-    </PrimeColumn>
-  </PrimeTable>
+      </el-table-column>
+    </el-table>
+    <el-dialog
+      title="Столбцы таблицы"
+      :visible.sync="settingsVisible"
+      width="min(520px, calc(100% - 24px))"
+      append-to-body
+    >
+      <p>Выберите нужные поля. Ширина меняется перетягиванием границы заголовка.</p>
+      <div :class="$style.settingsList">
+        <div v-for="column in permittedColumns" :key="column.key" :class="$style.setting">
+          <el-checkbox
+            :value="settings.selected.includes(column.key)"
+            :disabled="column.required"
+            @change="toggleColumn(column.key, $event)"
+          >
+            {{ column.title }}
+          </el-checkbox>
+        </div>
+      </div>
+      <p :class="$style.hint">
+        Настройки сохраняются для вашего аккаунта в этом браузере.
+      </p>
+      <span slot="footer">
+        <el-button @click="resetSettings">Сбросить</el-button>
+        <el-button type="primary" @click="settingsVisible = false">Готово</el-button>
+      </span>
+    </el-dialog>
+  </div>
 </template>
 
 <script>
-import {
-  Component, Prop, Vue, Watch,
-} from "vue-property-decorator";
-import { SelectInput, SingleCheckbox, NumberInput } from "@/common/inputs";
 import { UserModule } from "@/store";
 import { getMilSpecialtiesSelectableByProgram } from "@/api/reference-book";
 import { getApplicantAdminUrl } from "@/utils/djangoAdmin";
+import ApplicantCell from "./ApplicantCell.vue";
+import { columns } from "./columns";
+import { normalizePreferences } from "./preferences";
 
-const fields = {
-  index: {
-    title: "№",
-    width: 72,
-    rotate: false,
+export default {
+  name: "ApplicantsDocumentsTable",
+  components: { ApplicantCell },
+  props: {
+    data: { type: Array, required: true },
+    startIndex: { type: Number, required: true },
+    onChange: { type: Function, required: true },
+    onOpenPhysicalModal: { type: Function, default: undefined },
+    campus: { type: String, default: null },
+    availableKeys: { type: Array, required: true },
+    editableKeys: { type: Array, default: () => [] },
+    showAdminLink: { type: Boolean, default: false },
+    showCreateStudent: { type: Boolean, default: false },
   },
-  fullname: {
-    abbr: "Фамилия, имя, отчество",
-    title: "Фамилия, имя, отчество",
-    width: 300,
-    rotate: false,
+  data() {
+    return {
+      preferences: {},
+      settingsVisible: false,
+      isMobile: window.innerWidth < 768,
+      milspecialtyOptionsByProgram: {},
+    };
   },
-  birthday: {
-    title: "Дата рождения",
-    width: 120,
-    rotate: false,
+  computed: {
+    storageKey() { return UserModule.userId ? `dal:applicants-table:v1:${UserModule.userId}` : null; },
+    permittedColumns() { return columns.filter(column => this.availableKeys.includes(column.key)); },
+    settings() { return normalizePreferences(this.preferences, this.permittedColumns); },
+    identityPinned() {
+      return typeof this.settings.pinIdentity === "boolean" ? this.settings.pinIdentity : !this.isMobile;
+    },
+    visibleColumns() { return this.permittedColumns.filter(column => this.settings.selected.includes(column.key)); },
   },
-  faculty: {
-    abbr: "Факультет",
-    title: "Факультет",
-    width: 250,
-    rotate: false,
+  watch: {
+    storageKey: {
+      immediate: true,
+      handler(key) {
+        try {
+          this.preferences = key ? JSON.parse(localStorage.getItem(key)) || {} : {};
+        } catch (error) {
+          this.preferences = {};
+        }
+      },
+    },
+    data: { immediate: true, handler: "preloadMilspecialtyOptions" },
+    campus: "preloadMilspecialtyOptions",
+    availableKeys: "preloadMilspecialtyOptions",
+    editableKeys: "preloadMilspecialtyOptions",
   },
-  program: {
-    abbr: "Код специальности (направление подготовки)",
-    title: "Код специальности (направление подготовки)",
-    width: 250,
-    rotate: false,
-  },
-  mean_grade: {
-    title: "Средний балл",
-    width: 100,
-    rotate: false,
-  },
-};
-
-const additionalFields = {
-  milspecialty: {
-    abbr: "ВУС",
-    title: "Военно-учётная специальность",
-    width: 180,
-    rotate: false,
-  },
-  medical_examination: {
-    abbr: "Результаты медицинского освидетельствования",
-    title: "Результаты медицинского освидетельствования",
-    width: 200,
-    rotate: false,
-  },
-  prof_psy_selection: {
-    abbr: "Результаты профессионального психологического отбора",
-    title: "Результаты профессионального психологического отбора",
-    width: 100,
-  },
-  preferential_right: {
-    abbr: "Преимущественное право",
-    title: "Преимущественное право",
-    width: 100,
-  },
-  characteristic_handed_over: {
-    abbr: "Характеристика",
-    title: "Характеристика",
-    width: 100,
-  },
-  criminal_record_handed_over: {
-    abbr: "Справка о несудимости",
-    title: "Справка о несудимости",
-    width: 100,
-  },
-  passport_handed_over: {
-    title: "Паспорт",
-    width: 100,
-  },
-  registration_certificate_handed_over: {
-    abbr: "Приписное свидетельство",
-    title: "Приписное свидетельство",
-    width: 100,
-  },
-  university_card_handed_over: {
-    abbr: "Студенческий билет",
-    title: "Студенческий билет",
-    width: 100,
-  },
-  application_handed_over: {
-    title: "Заявление",
-    width: 120,
-  },
-  strength_score: {
-    abbr: "Сила",
-    title: "Балл по направлению «Сила»",
-    width: 100,
-  },
-  speed_score: {
-    abbr: "Быстрота",
-    title: "Балл по направлению «Быстрота»",
-    width: 100,
-  },
-  endurance_score: {
-    abbr: "Выносливость",
-    title: "Балл по направлению «Выносливость»",
-    width: 100,
-  },
-  physical_test_grade: {
-    abbr: "ФИЗО",
-    title: "Итоговая оценка за физические испытания",
-    width: 100,
-  },
-  physical_entry: {
-    abbr: "Ввод ФИЗО",
-    title: "Ввод результатов физической подготовки",
-    width: 100,
-    rotate: false,
-  },
-};
-
-const medicalExaminationOptions = [
-  { label: "Годен", value: "FI" },
-  { label: "Годен с незначительными ограничениями", value: "FMR" },
-  { label: "Ограниченно годен", value: "FLI" },
-  { label: "Ограниченно не годен", value: "UR" },
-  { label: "Не годен", value: "UN" },
-];
-
-const profPsySelection = [
-  { label: "I", value: "FI" },
-  { label: "II", value: "SE" },
-  { label: "III", value: "TH" },
-  { label: "IV", value: "FO" },
-];
-
-const checkboxesFields = [
-  "preferential_right",
-  "characteristic_handed_over",
-  "criminal_record_handed_over",
-  "passport_handed_over",
-  "registration_certificate_handed_over",
-  "university_card_handed_over",
-  "application_handed_over",
-];
-
-@Component({
-  name: "ApplicantsDocuments",
-  components: {
-    SelectInput,
-    SingleCheckbox,
-    NumberInput,
-  },
-})
-class ApplicantsDocuments extends Vue {
-  @Prop({ type: Array, required: true, default: () => [] }) data
-  @Prop({ type: Number, required: true }) startIndex
-  @Prop({ type: Function, default: () => true }) onChange
-  @Prop({ type: Function, default: undefined }) onOpenPhysicalModal
-  @Prop({ type: String, default: null }) campus
-
-  // undefined, so as not to be reactive
-  currentEditingValue = undefined
-
-  // Кэш опций ВУС по id образовательной программы (разные строки — разные программы)
-  milspecialtyOptionsByProgram = {}
-
-  fields = UserModule.email.includes("study.office")
-    ? fields
-    : {
-      ...fields,
-      ...additionalFields,
-    }
-
-  checkboxesFields = checkboxesFields
-  editableFields = [
-    ...checkboxesFields,
-    "mean_grade",
-    "medical_examination",
-    "prof_psy_selection",
-    "milspecialty",
-  ]
-
-  medicalExaminationOptions = medicalExaminationOptions
-  profPsySelection = profPsySelection
-  getApplicantAdminUrl = getApplicantAdminUrl
-
-  async onUpdate(data, key, value) {
-    if (!await this.onChange({ id: data.id, key, value })) {
-      // eslint-disable-next-line no-param-reassign
-      data[key] = this.currentEditingValue;
-    } else {
-      this.currentEditingValue = value;
-    }
-  }
-
-  savePrevValue({ data, field }) {
-    this.currentEditingValue = data[field];
-  }
-
-  milspecialtyOptionsFor(row) {
-    return this.milspecialtyOptionsByProgram[row.program_id] || [];
-  }
-
-  // Предзагрузка опций ВУС по всем программам, встречающимся в текущих данных.
-  // Делается заранее (а не по cell-edit-init), т.к. PrimeColumn.field — функция,
-  // и событие редактирования не даёт строкового имени поля.
-  preloadMilspecialtyOptions() {
-    if (!this.fields.milspecialty) {
-      return;
-    }
-    const programIds = [
-      ...new Set((this.data || []).map(row => row.program_id).filter(Boolean)),
-    ];
-    programIds.forEach(programId => this.loadMilspecialtyOptions(programId));
-  }
-
-  async loadMilspecialtyOptions(programId) {
-    if (!programId || this.milspecialtyOptionsByProgram[programId]) {
-      return;
-    }
-    try {
-      const { data } = await getMilSpecialtiesSelectableByProgram(
-        this.campus,
-        programId,
-      );
-      const options = data
-        .filter(item => item.selectable_by_program)
-        .map(item => ({
+  mounted() { window.addEventListener("resize", this.onWindowResize); },
+  beforeDestroy() { window.removeEventListener("resize", this.onWindowResize); },
+  methods: {
+    getApplicantAdminUrl,
+    onWindowResize() { this.isMobile = window.innerWidth < 768; },
+    saveSettings(settings) {
+      this.preferences = settings;
+      if (this.storageKey) {
+        try { localStorage.setItem(this.storageKey, JSON.stringify(settings)); } catch (error) { this.$message.warning("Не удалось запомнить настройки таблицы в браузере"); }
+      }
+      this.$nextTick(() => this.$refs.table.doLayout());
+    },
+    toggleColumn(key, visible) {
+      const selected = visible ? [...this.settings.selected, key] : this.settings.selected.filter(item => item !== key);
+      this.saveSettings({ ...this.settings, selected });
+    },
+    toggleIdentityPin(pinIdentity) {
+      this.saveSettings({ ...this.settings, pinIdentity });
+    },
+    onResize(width, previousWidth, column) {
+      this.saveSettings({ ...this.settings, widths: { ...this.settings.widths, [column.columnKey]: width } });
+    },
+    resetSettings() { this.saveSettings(normalizePreferences({}, this.permittedColumns)); },
+    milspecialtyOptionsFor(row) {
+      return this.milspecialtyOptionsByProgram[`${this.campus}:${row.program_id}`] || [];
+    },
+    preloadMilspecialtyOptions() {
+      if (!this.availableKeys.includes("milspecialty") || !this.editableKeys.includes("milspecialty")) { return; }
+      [...new Set(this.data.map(row => row.program_id).filter(Boolean))].forEach(this.loadMilspecialtyOptions);
+    },
+    async loadMilspecialtyOptions(programId) {
+      const key = `${this.campus}:${programId}`;
+      if (this.milspecialtyOptionsByProgram[key]) { return; }
+      try {
+        const { data } = await getMilSpecialtiesSelectableByProgram(this.campus, programId);
+        this.$set(this.milspecialtyOptionsByProgram, key, data.filter(item => item.selectable_by_program).map(item => ({
           label: item.title ? `${item.code} - ${item.title}` : item.code,
           value: item.id,
           code: item.code,
           title: item.title,
-        }));
-      this.$set(this.milspecialtyOptionsByProgram, programId, options);
-    } catch (e) {
-      console.error("Не удалось загрузить список ВУС", e);
-    }
-  }
-
-  async onUpdateMilspecialty(data, newId) {
-    const prevId = data.milspecialty_id;
-    if (await this.onChange({ id: data.id, key: "milspecialty", value: newId })) {
-      const option = this.milspecialtyOptionsFor(data).find(o => o.value === newId);
-      if (option) {
-        // eslint-disable-next-line no-param-reassign
-        data.milspecialty = { id: newId, code: option.code, title: option.title };
+        })));
+      } catch (error) {
+        this.$message.error("Не удалось загрузить список ВУС");
       }
-      // eslint-disable-next-line no-param-reassign
-      data.milspecialty_id = newId;
-    } else {
-      // eslint-disable-next-line no-param-reassign
-      data.milspecialty_id = prevId;
-    }
-  }
-
-  headerStyle(rotate, width) {
-    const baseStyle = `height: 200px; width: ${width}px; text-align: center; `
-      + "white-space: normal; word-break: break-word; line-height: 1.2; overflow: hidden";
-
-    if (!rotate) {
-      return baseStyle;
-    }
-
-    return `${baseStyle}; writing-mode: vertical-rl; text-orientation: mixed`;
-  }
-
-  synchronizeHeights() {
-    this.$nextTick(() => {
-      const rowsFrozen = this.$refs.primeTable.$el.querySelectorAll(".p-datatable-frozen-view tr");
-      const rowsUnfrozen = this.$refs.primeTable.$el.querySelectorAll(".p-datatable-unfrozen-view tr");
-      if (rowsFrozen.length !== rowsUnfrozen.length) {
-        console.error("Mismatch in row count between frozen and scrollable sections");
-        return;
-      }
-
-      for (let i = 0; i < rowsFrozen.length; i += 1) {
-        const frozenRow = rowsFrozen[i];
-        const scrollableRow = rowsUnfrozen[i];
-
-        const frozenHeight = frozenRow.offsetHeight;
-        const scrollableHeight = scrollableRow.offsetHeight;
-        const maxHeight = Math.max(frozenHeight, scrollableHeight);
-
-        frozenRow.style.height = `${maxHeight}px`;
-        scrollableRow.style.height = `${maxHeight}px`;
-      }
-    });
-  }
-
-  cellBodyClass(field) {
-    const arr = [];
-    if (this.editableFields.includes(field)) {
-      arr.push(this.$style.editableField);
-    }
-    if (["index", "fullname"].includes(field)) {
-      arr.push("frozen-cell");
-    } else {
-      arr.push("scrollable-cell");
-    }
-    return arr.join(" ");
-  }
-
-  mounted() {
-    this.synchronizeHeights();
-  }
-
-  @Watch("data", { immediate: true, deep: true })
-  onDataChanged(newVal, oldVal) {
-    this.synchronizeHeights();
-    this.preloadMilspecialtyOptions();
-  }
-
-  getCellText(data, field) {
-    const getSelectLabel = (value, options) => {
-      const option = options.find(item => item.value === value);
-
-      if (option) { return option.label; }
-
-      return "Выбрать";
-    };
-
-    if (field === "medical_examination") {
-      return getSelectLabel(data[field], medicalExaminationOptions);
-    }
-
-    if (field === "prof_psy_selection") {
-      return getSelectLabel(data[field], profPsySelection);
-    }
-
-    if (field === "milspecialty") {
-      if (!data.milspecialty) {
-        return "—";
-      }
-      return data.milspecialty.title
-        ? `${data.milspecialty.code} - ${data.milspecialty.title}`
-        : data.milspecialty.code;
-    }
-
-    if (checkboxesFields.includes(field)) {
-      return data[field] ? "Есть" : "Нет";
-    }
-
-    if (field === "mean_grade") {
-      if (data[field] === undefined) {
-        return "---";
-      }
-      return (+data[field]).toFixed(2);
-    }
-
-    if (["strength_score", "speed_score", "endurance_score", "physical_test_grade"].includes(field)) {
-      return data[field] !== undefined && data[field] !== null ? data[field] : 0;
-    }
-
-    return data[field];
-  }
-
-  navigateToApplicantToStudent(data) {
-    this.$router.push({ name: "ApplicantToStudent", query: { userId: data.id } });
-  }
-}
-
-export default ApplicantsDocuments;
+    },
+    navigateToApplicantToStudent(row) {
+      this.$router.push({ name: "ApplicantToStudent", query: { userId: row.id } });
+    },
+  },
+};
 </script>
 
 <style lang="scss" module>
-@import "@/styles/variables.scss";
-
-.label {
-  word-break: break-word !important;
+.root { min-width: 0; max-width: 100%; }
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
 }
-
-.editableField {
-  cursor: pointer;
-
-  &:hover {
-    color: $darkBlue;
-  }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; max-width: 100%; }
+.hint { color: #606b79; font-size: 14px; }
+.table {
+  width: 100%;
+  font-size: 16px;
+  color: #25364b;
+  :global(.el-table__cell) { padding: 12px 0; }
+  :global(th.el-table__cell) { color: #344c6b; background: #f1f5fa; }
+  :global(.cell) { line-height: 1.45; word-break: normal; overflow-wrap: anywhere; }
 }
-
-.indexCell {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+.indexCell { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.fullnameCell { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.adminButton { color: #235d9c; padding: 4px; }
+.settingsList { max-height: 50vh; overflow-y: auto; }
+.setting {
+  padding: 10px 0;
+  :global(.el-checkbox) { white-space: normal; min-width: 0; }
+  :global(.el-checkbox__label) { white-space: normal; vertical-align: middle; }
 }
-
-.fullnameCell {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.adminButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  color: $darkBlue;
-  background: #fff;
-  border: 1px solid #c6d5e7;
-  border-radius: 50%;
-  text-decoration: none;
-
-  &:hover,
-  &:focus {
-    color: #409eff;
-    background: #ecf5ff;
-    border-color: #a0cfff;
-  }
-}
-
-// hide number input controls
-input::-webkit-outer-spin-button,
-input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-}
-input[type="number"]{
-  -moz-appearance: textfield;
+@media (max-width: 767px) {
+  .toolbar { align-items: flex-start; }
+  .hint { font-size: 13px; }
 }
 </style>

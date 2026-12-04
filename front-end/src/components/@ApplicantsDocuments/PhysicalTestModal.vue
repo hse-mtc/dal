@@ -2,7 +2,7 @@
   <el-dialog
     :visible="visible"
     :title="`Физическая подготовка: ${applicant ? applicant.fullname : ''}`"
-    width="600px"
+    width="min(600px, calc(100% - 24px))"
     @close="$emit('update:visible', false)"
   >
     <div v-loading="loading">
@@ -413,6 +413,7 @@ export default {
 
 .exercise-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
@@ -459,5 +460,9 @@ export default {
 .exercise-remove-btn {
   color: #f56c6c;
   padding: 0;
+}
+
+@media (max-width: 600px) {
+  .exercise-name { flex-basis: 100%; }
 }
 </style>
