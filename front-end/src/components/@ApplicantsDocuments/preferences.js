@@ -8,5 +8,9 @@ export function normalizePreferences(preferences, permittedColumns) {
       ? Math.min(800, Math.max(column.minWidth || 100, savedWidth))
       : column.width;
   });
-  return { selected: visible.map(column => column.key), widths };
+  const normalized = { selected: visible.map(column => column.key), widths };
+  if (typeof preferences?.pinIdentity === "boolean") {
+    normalized.pinIdentity = preferences.pinIdentity;
+  }
+  return normalized;
 }

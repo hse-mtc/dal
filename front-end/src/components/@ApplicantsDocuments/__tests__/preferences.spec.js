@@ -28,3 +28,12 @@ test("invalid widths cannot collapse cells or force an unbounded table", () => {
     widths: { fullname: 200, mean_grade: 800, passport: 180 },
   });
 });
+
+test("turning pinning off survives storage and later column changes; reset restores automatic behavior", () => {
+  const saved = { selected: ["fullname"], widths: {}, pinIdentity: false };
+  const restored = normalizePreferences(JSON.parse(JSON.stringify(saved)), columns);
+  const resized = normalizePreferences({ ...restored, widths: { mean_grade: 200 } }, columns);
+  expect(resized.pinIdentity).toBe(false);
+  expect(normalizePreferences({}, columns).pinIdentity).toBeUndefined();
+  expect(normalizePreferences({ pinIdentity: "false" }, columns).pinIdentity).toBeUndefined();
+});
