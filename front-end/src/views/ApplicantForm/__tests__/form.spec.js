@@ -87,6 +87,8 @@ test("a valid questionnaire is submitted once and shows success", async() => {
   wrapper.vm.submit();
   await flush();
   expect(postApplicant).toHaveBeenCalledTimes(1);
+  expect(postApplicant.mock.calls[0][0].course_at_submission).toBe(2);
+  expect(postApplicant.mock.calls[0][0].university_info).not.toHaveProperty("course_at_submission");
   expect(wrapper.vm.formSubmitted).toBe(true);
   expect(wrapper.text()).toContain("Форма успешно отправлена");
 });

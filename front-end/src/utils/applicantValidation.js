@@ -49,6 +49,7 @@ export const applicantSchema = {
     program: { required: true, id: true },
     card_id: text(32),
     group: text(32),
+    course_at_submission: { required: true, choices: [1, 2, 3, 4] },
     graduation_year: { required: true, pattern: /^[1-9]\d{3}$/, format: "Введите год из 4 цифр, например 2029" },
   },
   recruitmentOffice: { title: text(255) },
@@ -138,7 +139,7 @@ export function fieldError(value, rule) {
   return "";
 }
 
-export function validateApplicant(source, steps = Object.keys(applicantSchema)) {
+export function validateApplicant(source, steps = Object.keys(applicantSchema), { requireCourse = true } = {}) {
   const data = normalizeApplicant(source);
   const errors = [];
   const add = (step, index, field, message) => {
@@ -156,7 +157,8 @@ export function validateApplicant(source, steps = Object.keys(applicantSchema)) 
         return;
       }
       Object.entries(applicantSchema[step]).forEach(([field, rule]) => {
-        add(step, multiple ? rowIndex : null, field, fieldError(row[field], rule));
+        const fieldRule = field === "course_at_submission" ? { ...rule, required: requireCourse } : rule;
+        add(step, multiple ? rowIndex : null, field, fieldError(row[field], fieldRule));
       });
     });
   });
@@ -202,6 +204,8 @@ export function applicantApiErrors(payload, family = []) {
       if (["brothers", "sisters"].includes(step)) {
         index = family.slice(0, path[1]).filter(item => item.type === member.type).length;
       }
+    } else if (path[0] === "course_at_submission") {
+      step = "universityInfo";
     } else if (path[0] === "recruitment_office") {
       step = "recruitmentOffice";
       field = "title";

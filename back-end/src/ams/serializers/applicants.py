@@ -122,6 +122,15 @@ class ApplicantMutateSerializer(
         "patronymic_genitive",
     )
 
+    def get_fields(self):
+        fields = super().get_fields()
+        course = fields["course_at_submission"]
+        course.required = self.instance is None
+        course.allow_null = (
+            self.instance is not None and self.instance.course_at_submission is None
+        )
+        return fields
+
     def run_validation(self, data=serializers.empty):
         # Include built-in DRF errors (dates, email, lengths and foreign keys).
         with translation.override("ru"):
