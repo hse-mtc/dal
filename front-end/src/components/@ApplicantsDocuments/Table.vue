@@ -23,6 +23,7 @@
         :column-key="column.key"
         :prop="column.key"
         :label="column.title"
+        :header-align="column.key === 'index' ? 'center' : 'left'"
         :width="settings.widths[column.key]"
         :min-width="column.minWidth"
         :fixed="!isMobile && column.required"
@@ -84,7 +85,7 @@
       width="min(520px, calc(100% - 24px))"
       append-to-body
     >
-      <p>Выберите нужные поля. Ширину можно задать здесь или изменить границу заголовка мышью.</p>
+      <p>Выберите нужные поля. Ширина меняется перетягиванием границы заголовка.</p>
       <div :class="$style.settingsList">
         <div v-for="column in permittedColumns" :key="column.key" :class="$style.setting">
           <el-checkbox
@@ -94,15 +95,6 @@
           >
             {{ column.title }}
           </el-checkbox>
-          <el-input-number
-            :value="settings.widths[column.key]"
-            :min="column.minWidth"
-            :max="800"
-            :label="`Ширина: ${column.title}`"
-            controls-position="right"
-            size="small"
-            @change="setWidth(column.key, $event)"
-          />
         </div>
       </div>
       <p :class="$style.hint">
@@ -185,10 +177,9 @@ export default {
       const selected = visible ? [...this.settings.selected, key] : this.settings.selected.filter(item => item !== key);
       this.saveSettings({ ...this.settings, selected });
     },
-    setWidth(key, width) {
-      this.saveSettings({ ...this.settings, widths: { ...this.settings.widths, [key]: width } });
+    onResize(width, previousWidth, column) {
+      this.saveSettings({ ...this.settings, widths: { ...this.settings.widths, [column.columnKey]: width } });
     },
-    onResize(width, previousWidth, column) { this.setWidth(column.columnKey, width); },
     resetSettings() { this.saveSettings(normalizePreferences({}, this.permittedColumns)); },
     milspecialtyOptionsFor(row) {
       return this.milspecialtyOptionsByProgram[`${this.campus}:${row.program_id}`] || [];
@@ -236,10 +227,9 @@ export default {
 .adminButton { color: #235d9c; padding: 4px; }
 .settingsList { max-height: 50vh; overflow-y: auto; }
 .setting {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0;
+  padding: 10px 0;
   :global(.el-checkbox) { white-space: normal; min-width: 0; }
   :global(.el-checkbox__label) { white-space: normal; vertical-align: middle; }
-  :global(.el-input-number) { flex-shrink: 0; width: 100px; }
 }
 @media (max-width: 767px) {
   .toolbar { align-items: flex-start; }
