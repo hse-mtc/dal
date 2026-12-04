@@ -7,7 +7,7 @@
         action="/api/lms/students/"
         :show-file-list="false"
         :before-upload="beforeAvatarUpload"
-        :disabled="disableUpload"
+        :disabled="!canUploadPhoto"
       >
         <img
           v-if="displayInfo.photo"
@@ -24,7 +24,7 @@
         label-position="right"
         label-width="200px"
         size="mini"
-        :disabled="loading || studentPostsAreLoading || studentPostsAreLoading"
+        :disabled="loading || studentPostsAreLoading || studentStatusesAreLoading"
         hide-required-asterisk
       >
         <el-form-item class="actions">
@@ -38,44 +38,28 @@
               </el-button>
             </div>
             <template v-else>
-              <AZGuard
-                :permissions="[
-                  'students.patch.all',
-                  {
-                    codename: 'students.patch.milfaculty',
-                    validator: () => milgroup.milfaculty === userMilfaculty,
-                  },
-                  {
-                    codename: 'students.patch.milgroup',
-                    validator: () =>
-                      userMilgroups.some((x) => x === milgroup.milgroup),
-                  },
-                  {
-                    codename: 'students.patch.self',
-                    validator: () => +id === userId,
-                  },
-                ]"
+              <el-button
+                v-if="canEditGeneral"
+                type="info"
+                plain
+                icon="el-icon-edit"
+                @click="startModify"
               >
-                <el-button
-                  v-if="isSuperuser"
-                  type="info"
-                  plain
-                  icon="el-icon-edit"
-                  @click="startModify"
-                >
-                  Редактировать
-                </el-button>
-              </AZGuard>
+                Редактировать
+              </el-button>
             </template>
           </transition>
         </el-form-item>
-        <el-form-item label="ФИО:" prop="fullname">
+        <p v-if="Object.keys(errors).length" class="save-error" role="alert">
+          {{ Object.values(errors).join(" ") }}
+        </p>
+        <el-form-item label="ФИО:" prop="fullname" :error="errors.surname || errors.name || errors.patronymic">
           <transition name="el-fade-in" mode="out-in">
             <el-input v-if="modify" v-model="modifyInfo.fullname" />
             <span v-else class="field-value"> {{ displayInfo.fullname }} </span>
           </transition>
         </el-form-item>
-        <el-form-item label="Дата рождения:" prop="birth_info">
+        <el-form-item label="Дата рождения:" prop="birth_info.date" :error="errors['birth_info.date']">
           <transition name="el-fade-in" mode="out-in">
             <el-date-picker
               v-if="modify"
@@ -104,7 +88,7 @@
         <el-form-item label="Статус:" prop="status">
           <transition name="el-fade-in" mode="out-in">
             <el-select
-              v-if="modify"
+              v-if="modify && isSuperuser"
               v-model="modifyInfo.status"
               value-key="status"
               style="display: block"
@@ -124,7 +108,7 @@
         <el-form-item label="Должность:">
           <transition name="el-fade-in" mode="out-in">
             <el-select
-              v-if="modify"
+              v-if="modify && isSuperuser"
               v-model="modifyInfo.post"
               value-key="id"
               clearable
@@ -145,8 +129,8 @@
         <el-form-item label="Взвод:" prop="milgroup">
           <transition name="el-fade-in" mode="out-in">
             <el-select
-              v-if="modify"
-              v-model="modifyInfo.milgroup.title"
+              v-if="modify && isSuperuser"
+              v-model="modifyInfo.milgroup.id"
               value-key="milgroup"
               style="display: block"
             >
@@ -154,7 +138,7 @@
                 v-for="item in milgroups"
                 :key="item.id"
                 :label="item.title"
-                :value="item.title"
+                :value="item.id"
               >
                 <span style="float: left">{{ item.title }}</span>
                 <span style="float: right; color: #8492a6; font-size: 13px">{{
@@ -174,7 +158,7 @@
             </span>
           </transition>
         </el-form-item>
-        <el-form-item label="Телефон:">
+        <el-form-item label="Телефон:" :error="errors['contact_info.personal_phone_number']">
           <transition name="el-fade-in" mode="out-in">
             <el-input
               v-if="modify"
@@ -185,7 +169,7 @@
               {{
                 displayInfo.contact_info &&
                   displayInfo.contact_info.personal_phone_number
-                  ? displayInfo.contact_info.personal_phone_number
+                  ? maskPhone(displayInfo.contact_info.personal_phone_number)
                   : "---"
               }}
             </span>
@@ -210,14 +194,17 @@ import ExpandBox from "@/components/ExpandBox/ExpandBox.vue";
 import { findStudentBasic, patchStudent } from "@/api/students";
 import { getError, patchError } from "@/utils/message";
 import moment from "moment";
-import { ReferenceModule, UserModule } from "@/store";
-import { StudentStatusesMixin, StudentPostsMixin } from "@/mixins/students";
+import { ReferenceModule } from "@/store";
+import cloneDeep from "lodash/cloneDeep";
+import StudentEditingMixin from "@/mixins/studentEditing";
+import { studentFieldErrors } from "@/utils/studentEditing";
 import { hasPermission } from "@/utils/permissions";
+import { StudentStatusesMixin, StudentPostsMixin } from "@/mixins/students";
 
 export default {
   name: "StudentGeneral",
   components: { ExpandBox },
-  mixins: [StudentStatusesMixin, StudentPostsMixin],
+  mixins: [StudentStatusesMixin, StudentPostsMixin, StudentEditingMixin],
   props: {
     milgroup: {
       type: Object,
@@ -226,12 +213,11 @@ export default {
   },
   data() {
     return {
-      disableUpload: false,
       modify: false,
       displayInfo: {},
-      modifyInfo: {},
+      modifyInfo: { birth_info: { date: "" }, milgroup: {}, contact_info: {} },
       loading: false,
-      phoneBackup: "",
+      errors: {},
       rules: {
         fullname: [
           {
@@ -252,14 +238,10 @@ export default {
             trigger: "change",
           },
         ],
-        birth_info: [
+        "birth_info.date": [
           {
             validator: (rule, value, callback) => {
-              if (!value.date) {
-                callback(new Error("Пожалуйста, введите дату рождения"));
-              } else {
-                callback();
-              }
+              callback(!value && this.displayInfo.birth_info ? new Error("Пожалуйста, введите дату рождения") : undefined);
             },
             trigger: "change",
           },
@@ -282,38 +264,17 @@ export default {
     };
   },
   computed: {
-    id() {
-      return this.$route.params.studentId;
-    },
     milgroups() {
       return ReferenceModule.milgroups;
     },
-    userMilfaculty() {
-      return UserModule.personMilfaculty;
-    },
-    userMilgroups() {
-      return UserModule.personMilgroups;
-    },
-    userId() {
-      return UserModule.personId;
-    },
-    personType() {
-      return UserModule.personType;
-    },
-    isSuperuser() {
-      return UserModule.isSuperuser;
+    canUploadPhoto() {
+      return (this.isSuperuser || this.isOwnProfile) && hasPermission(
+        this.studentEditPermissions.filter(permission => (permission.codename || permission).startsWith("students.")),
+      );
     },
   },
   async created() {
     await this.fetchInfo();
-    if ((parseInt(this.$route.params.studentId, 16) !== this.userId || this.personType === "teacher") && !this.isSuperuser) {
-      this.disableUpload = true;
-    } else {
-      this.disableUpload = false;
-    }
-    // eslint-disable-next-line max-len
-    this.displayInfo.contact_info.personal_phone_number = this.maskPhone(this.displayInfo.contact_info.personal_phone_number);
-    this.displayInfo.groupNames = this.displayInfo.groups.filter(e => e !== "Студент").join(", ");
   },
   methods: {
     formatDate: date => moment(date).format("DD.MM.YYYY"),
@@ -321,15 +282,19 @@ export default {
       try {
         this.loading = true;
         this.displayInfo = (await findStudentBasic(this.id)).data;
+        this.displayInfo.groupNames = (this.displayInfo.groups || []).filter(group => group !== "Студент").join(", ");
+        return true;
       } catch (err) {
-        getError("информации о студенте", err.response.status);
+        getError("информации о студенте", err.response?.status);
+        return false;
       } finally {
         this.loading = false;
       }
     },
     startModify() {
       this.modify = true;
-      this.modifyInfo = { ...this.displayInfo };
+      this.modifyInfo = cloneDeep(this.displayInfo);
+      this.errors = {};
       if (!this.modifyInfo.birth_info) {
         this.$set(this.modifyInfo, "birth_info", { date: "" });
       }
@@ -339,56 +304,57 @@ export default {
       if (!this.modifyInfo.contact_info) {
         this.$set(this.modifyInfo, "contact_info", {});
       }
-      this.phoneBackup = this.displayInfo.contact_info.personal_phone_number;
+      this.modifyInfo.contact_info.personal_phone_number = this.maskPhone(
+        this.modifyInfo.contact_info.personal_phone_number,
+      );
     },
     parsePhone(masked) {
-      if (!masked) {
-        return null;
-      }
-
-      return masked
-        .replaceAll("(", "")
-        .replaceAll(")", "")
-        .replaceAll("-", "")
-        .replaceAll(" ", "");
+      return masked ? masked.replace(/\D/g, "") : null;
     },
-    maskPhone(phoneBefore) {
-      if (phoneBefore.length === 11) {
-        return `+ ${phoneBefore[0]} (${phoneBefore[1]}${phoneBefore[2]}${phoneBefore[3]}) ${phoneBefore[4]}${phoneBefore[5]}${phoneBefore[6]}-${phoneBefore[7]}${phoneBefore[8]}-${phoneBefore[9]}${phoneBefore[10]}`;
-      }
-      return `+ ${phoneBefore}`;
+    maskPhone(phone) {
+      const digits = this.parsePhone(phone);
+      if (!digits) { return ""; }
+      if (digits.length !== 11) { return digits; }
+      return `${digits[0]} (${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7, 9)}-${digits.slice(9)}`;
     },
     async save() {
       this.$refs.form.validate(async valid => {
         if (valid) {
           try {
             this.loading = true;
+            this.errors = {};
             const [
               surname,
               name,
               ...patronymicArray
-            ] = this.modifyInfo.fullname.split(" ");
+            ] = this.modifyInfo.fullname.trim().split(/\s+/);
             const patronymic = patronymicArray.join(" ");
             const requestBody = {
-              ...this.modifyInfo,
-              contact_info: {
-                corporate_email: null,
-                personal_email: null,
-                personal_phone_number: this.parsePhone(this.modifyInfo.contact_info.personal_phone_number),
-              },
-              milgroup: this.modifyInfo.milgroup.id,
+              id: this.id,
               surname,
               name,
               patronymic,
-              photo: undefined,
+              contact_info: {
+                personal_phone_number: this.parsePhone(this.modifyInfo.contact_info.personal_phone_number),
+              },
             };
+            if (this.modifyInfo.birth_info.date) {
+              requestBody.birth_info = { date: this.modifyInfo.birth_info.date };
+            }
+            if (this.isSuperuser) {
+              requestBody.status = this.modifyInfo.status;
+              requestBody.post = this.modifyInfo.post || null;
+              requestBody.milgroup = this.modifyInfo.milgroup.id;
+            }
             await patchStudent(requestBody);
-            this.displayInfo = this.modifyInfo;
+            if (!(await this.fetchInfo())) {
+              this.errors = { form: "Изменения сохранены, но не удалось обновить карточку. Обновите страницу." };
+              return;
+            }
             this.modify = false;
-            // eslint-disable-next-line max-len
-            this.modifyInfo.contact_info.personal_phone_number = this.maskPhone(this.modifyInfo.contact_info.personal_phone_number);
+            this.$emit("saved");
           } catch (err) {
-            patchError("информации о студенте", err.response.status);
+            this.errors = studentFieldErrors(err);
           } finally {
             this.loading = false;
           }
@@ -396,8 +362,8 @@ export default {
       });
     },
     reset() {
-      this.modifyInfo.contact_info.personal_phone_number = this.phoneBackup;
       this.modify = false;
+      this.errors = {};
       this.$refs.form.clearValidate();
     },
     beforeAvatarUpload(file) {
@@ -421,14 +387,14 @@ export default {
           await patchStudent({ id: this.id, image: base64 });
           await this.fetchInfo();
         } catch (err) {
-          patchError("фотографии студента", err.response.status);
+          patchError("фотографии студента", err.response?.status);
         } finally {
           this.loading = false;
         }
       };
       reader.readAsDataURL(file);
 
-      return true;
+      return false;
     },
   },
 };
