@@ -72,7 +72,7 @@
             :title="`Всего абитуриентов: ${entriesAmount}`"
           />
         </el-col>
-        <el-col v-if="canExport" :span="5">
+        <el-col v-if="canReadApplications" :span="5">
           <el-dropdown
             split-button
             type="success"
@@ -123,6 +123,10 @@
         :start-index="(currentPage - 1) * pageSize"
         :on-change="onUpdate"
         :on-open-physical-modal="openPhysicalModal"
+        :available-keys="tableColumns.map(column => column.key)"
+        :editable-keys="editableTableKeys"
+        :show-admin-link="isStaff"
+        :show-create-student="isStaff"
       />
 
       <div :class="$style.pagination">
@@ -165,11 +169,12 @@ import { getProgramsByCampus } from "@/api/reference-book";
 
 import { TextInput } from "@/common/inputs";
 import InfoTable from "@/components/@ApplicantsDocuments/Table.vue";
+import { columns } from "@/components/@ApplicantsDocuments/columns";
 import PhysicalTestModal from "@/components/@ApplicantsDocuments/PhysicalTestModal.vue";
 import { UserModule } from "@/store";
-import { hasPermission } from "@/utils/permissions";
 import { CAMPUSES, APPLICATIONS_EXPORT_OPTIONS } from "@/utils/enums";
 import DownloadFile from "@/common/DownloadFile";
+import { hasPermission } from "@/utils/permissions";
 
 export default {
   name: "ApplicantsDocuments",
@@ -208,8 +213,28 @@ export default {
     };
   },
   computed: {
-    canExport() {
+    canReadApplications() {
       return hasPermission(["applicants.get.all"]);
+    },
+    isStaff() {
+      return UserModule.isStaff;
+    },
+    canManagePhysicalResults() {
+      return ["get", "post", "patch", "delete"].every(method => hasPermission([`exercise_results.${method}.all`]));
+    },
+    tableColumns() {
+      return this.canReadApplications
+        ? columns.filter(column => column.key !== "physical_entry" || this.canManagePhysicalResults)
+        : [];
+    },
+    editableTableKeys() {
+      const editable = hasPermission(["applicants.patch.all"])
+        ? this.tableColumns.filter(column => column.editor).map(column => column.key)
+        : [];
+      if (this.canManagePhysicalResults) {
+        editable.push("physical_entry");
+      }
+      return editable;
     },
     campuses() {
       return UserModule.campuses;
@@ -368,7 +393,8 @@ export default {
 
 <style lang="scss" module>
 .root {
-  padding: 50px;
+  padding: 28px;
+  min-width: 0;
 }
 
 .label {
@@ -386,6 +412,13 @@ export default {
 
 .pagination {
   margin-top: 20px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 767px) {
+  .root { padding: 16px 12px; }
+  .root h1 { font-size: 24px; }
 }
 </style>
 
@@ -393,8 +426,19 @@ export default {
 .filter-row {
   margin-top: 20px;
   display: flex;
+  flex-wrap: wrap;
   flex-direction: row;
   align-items: center;
+  row-gap: 12px;
+}
+
+.filter-row > .el-col { min-width: 170px; }
+.filter-row .el-select { width: 100%; }
+.filter-row ::v-deep .el-button-group { display: inline-flex; }
+
+@media (max-width: 767px) {
+  .filter-row { margin-left: 0 !important; margin-right: 0 !important; }
+  .filter-row > .el-col { width: 100%; min-width: 0; padding: 0 !important; }
 }
 
 ::v-deep .el-alert__title {

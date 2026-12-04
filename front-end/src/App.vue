@@ -8,7 +8,8 @@
 import { Component, Vue, Watch } from "vue-property-decorator";
 
 const WHITELIST = [
-  "StudentRegistration", "TeacherRegistration", "Login", "ApplicantForm", "Subjects", "Subject", "applications",
+  "StudentRegistration", "TeacherRegistration", "Login", "ApplicantForm", "Subjects", "Subject",
+  "applications",
 ];
 
 @Component({
@@ -31,9 +32,11 @@ class App extends Vue {
     return WHITELIST.includes(this.$route.name!) ? 0 : 1200;
   }
 
-  @Watch("width")
-  onWidthChange(newWidth: number): void {
-    document.getElementById("app")!.style.minWidth = `${newWidth}px`;
+  @Watch("$route")
+  onRouteChange(): void {
+    this.$nextTick(() => {
+      document.getElementById("app")!.style.minWidth = `${this.width}px`;
+    });
   }
 }
 
