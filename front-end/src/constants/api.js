@@ -20,6 +20,7 @@ export const AMS_URLS = {
     applicationsCSPExport: "ams/applicants/applications/competitive-selection-protocol/export/",
     applicationsDETExport: "ams/applicants/applications/applicants-detail/export/",
     applicationsSTUDExport: "ams/applicants/students/export/",
+    documents: "documents/",
     exercises: "ams/physical/exercises/",
     exerciseResults: "ams/applicants/",
   },

@@ -62,6 +62,11 @@
         <template v-else-if="field === 'fullname'">
           <div :class="$style.fullnameCell">
             <span>{{ getCellText(slotProps.data, field) }}</span>
+            <ApplicantDocuments
+              :key="slotProps.data.id"
+              :applicant-id="slotProps.data.id"
+              :applicant-name="slotProps.data.fullname"
+            />
             <el-button
               type="primary"
               size="mini"
@@ -142,6 +147,7 @@ import { SelectInput, SingleCheckbox, NumberInput } from "@/common/inputs";
 import { UserModule } from "@/store";
 import { getMilSpecialtiesSelectableByProgram } from "@/api/reference-book";
 import { getApplicantAdminUrl } from "@/utils/djangoAdmin";
+import ApplicantDocuments from "./ApplicantDocuments.vue";
 
 const fields = {
   index: {
@@ -286,6 +292,7 @@ const checkboxesFields = [
 @Component({
   name: "ApplicantsDocuments",
   components: {
+    ApplicantDocuments,
     SelectInput,
     SingleCheckbox,
     NumberInput,

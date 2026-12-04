@@ -260,6 +260,7 @@ AUTH_USER_MODEL = "dal_auth.User"
 
 WATCHDOC_HOST = os.environ["WATCHDOC_HOST"]
 WATCHDOC_PORT = os.environ["WATCHDOC_PORT"]
+WATCHDOC_DOWNLOAD_TOKEN = os.environ.get("WATCHDOC_DOWNLOAD_TOKEN", "")
 
 TGBOT_HOST = os.environ["TGBOT_HOST"]
 TGBOT_PORT = os.environ["TGBOT_PORT"]

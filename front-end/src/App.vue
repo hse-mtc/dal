@@ -8,7 +8,7 @@
 import { Component, Vue, Watch } from "vue-property-decorator";
 
 const WHITELIST = [
-  "StudentRegistration", "TeacherRegistration", "Login", "ApplicantForm", "Subjects", "Subject",
+  "StudentRegistration", "TeacherRegistration", "Login", "ApplicantForm", "Subjects", "Subject", "applications",
 ];
 
 @Component({

@@ -47,3 +47,36 @@ SMTP with TLS. Sends an HTML email to the applicant's corporate email after uplo
 ## Configuration (`src/config.py`)
 
 Key env vars: `YADISK_TOKEN`, SMTP settings (`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASSWORD`, `EMAIL_USE_TLS`), `WATCHDOC_PORT`, `DEBUG`.
+
+## Existing document downloads
+
+`POST /applicant-documents/` lists existing DOCX metadata; `POST
+/applicant-documents/download/` returns an individual DOCX when `document_id`
+is provided, or a ZIP otherwise. Both require `X-Watchdoc-Download-Token` matching
+`WATCHDOC_DOWNLOAD_TOKEN` configured identically on backend and watchdoc. An empty
+secret disables these endpoints. Keep watchdoc on a private service network.
+Do not put the secret or YADISK_TOKEN in frontend configuration.
+
+The backend authorizes applicant and campus access before contacting watchdoc.
+These endpoints accept a corporate email and opaque document identifier only,
+never a Disk path or URL. Legacy folders are identified by an exact email suffix
+in the five known campus roots. Current full name is not used. Missing or multiple
+matches fail closed; manually changed emails, moved folders outside the known
+roots, or duplicated sets require administrator investigation. The backend also
+rejects a contact email that differs from the applicant account email.
+
+Only immediate DOCX children are downloadable (32 files, 64 MiB total); no nested
+folders, photos or unrelated file types are included. Directory listing is capped
+at 10,000 children per directory. Errors are returned before any file response.
+Downloads never generate, overwrite, publish, or email documents. Backend PDF
+preview uses the existing LibreOffice conversion in a private temporary directory,
+removed after opening the response. No preview is placed in public media storage.
+
+Run the isolated tests with the watchdoc locked dependencies:
+`PYTHONPATH=src python -m unittest discover -s tests -v`.
+
+Document responses are buffered before delivery, and PDF conversion can take up
+some of the request budget. Production Gunicorn timeout is 360 seconds; nginx
+uses 340 seconds only for applicant document routes, and the per-file client
+waits 330 seconds (listing 130 seconds). Keep these settings aligned when
+changing the two 120-second upstream waits or the 60-second PDF converter.

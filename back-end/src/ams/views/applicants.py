@@ -1,4 +1,8 @@
 import typing as tp
+import json
+import re
+from tempfile import TemporaryDirectory
+import shutil
 
 from pathlib import Path
 
@@ -15,6 +19,7 @@ from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.filters import SearchFilter
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.renderers import BaseRenderer
 
@@ -33,6 +38,8 @@ from common.serializers.milspecialties import MilspecialtySerializer
 
 from auth.permissions import Permission, BasePermission
 
+from ams.document_downloads import watchdoc_request, DocumentDownloadError, DOCX_TYPE
+from dms.previews import get_or_create_pdf_preview, PreviewConversionError
 from ams.models.applicants import Applicant
 
 from common.models.universities import Program
@@ -80,6 +87,13 @@ class ApplicantPermission(BasePermission):
 class ApplicantDocsPermission(BasePermission):
     permission_class = "applicant_docs"
     view_name_rus = "Документы Абитуриента"
+    methods = ["get"]
+    scopes = [Permission.Scope.ALL]
+
+
+class ApplicantStoredDocumentsPermission(BasePermission):
+    permission_class = "applicant_documents"
+    view_name_rus = "Сформированные документы абитуриента"
     methods = ["get"]
     scopes = [Permission.Scope.ALL]
 
@@ -277,6 +291,120 @@ class ApplicantViewSet(QuerySetScopingMixin, ModelViewSet):
             status=status.HTTP_200_OK,
             data=MilspecialtySerializer(instance=new_milspecialty).data,
         )
+
+    def document_owner_email(self):
+        user = self.request.user
+        if not user.is_superuser and (
+            user.get_perm_scope("applicant_documents", "get") != Permission.Scope.ALL
+            or user.get_perm_scope("applicants", "get") != Permission.Scope.ALL
+        ):
+            raise PermissionDenied()
+        applicant = self.get_object()
+        email = applicant.contact_info.corporate_email
+        if email != applicant.user.email:
+            error = DocumentDownloadError("documents_unresolved")
+            error.status_code = 409
+            raise error
+        return email
+
+    def read_document_metadata(self, email):
+        with watchdoc_request(email) as source:
+            try:
+                documents = json.load(source)
+                if not isinstance(documents, list) or not 1 <= len(documents) <= 32:
+                    raise ValueError()
+                for item in documents:
+                    if (
+                        not isinstance(item, dict)
+                        or not re.fullmatch(r"[a-f0-9]{64}", item.get("id", ""))
+                        or not isinstance(item.get("name"), str)
+                        or not item["name"].lower().endswith(".docx")
+                        or any(
+                            char in item["name"]
+                            for char in ("/", "\\", "\x00", "\r", "\n")
+                        )
+                        or not isinstance(item.get("size"), int)
+                        or item["size"] < 0
+                    ):
+                        raise ValueError()
+                documents = [
+                    {key: item[key] for key in ("id", "name", "size")}
+                    for item in documents
+                ]
+            except (ValueError, TypeError):
+                raise DocumentDownloadError() from None
+        return documents
+
+    @action(
+        detail=True,
+        methods=["get"],
+        permission_classes=[ApplicantStoredDocumentsPermission],
+    )
+    def documents(self, request, pk=None):
+        documents = self.read_document_metadata(self.document_owner_email())
+        response = Response(documents)
+        response["Cache-Control"] = "no-store"
+        return response
+
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="documents/archive",
+        permission_classes=[ApplicantStoredDocumentsPermission],
+    )
+    def document_archive(self, request, pk=None):
+        email = self.document_owner_email()
+        source = watchdoc_request(email, download=True)
+        response = FileResponse(
+            source,
+            as_attachment=True,
+            filename=f"documents-{pk}.zip",
+            content_type="application/zip",
+        )
+        response["Cache-Control"] = "no-store"
+        return response
+
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path=r"documents/(?P<document_id>[a-f0-9]{64})",
+        permission_classes=[ApplicantStoredDocumentsPermission],
+    )
+    def document_file(self, request, pk=None, document_id=None):
+        email = self.document_owner_email()
+        documents = self.read_document_metadata(email)
+        document = next((item for item in documents if item["id"] == document_id), None)
+        if document is None:
+            return Response({"detail": "documents_changed"}, status=409)
+        source = watchdoc_request(email, document_id=document_id, download=True)
+        if request.query_params.get("preview") == "1":
+            try:
+                with source, TemporaryDirectory(
+                    prefix="dal-applicant-document-"
+                ) as directory:
+                    root = Path(directory)
+                    source_path = root / "source.docx"
+                    with source_path.open("wb") as target:
+                        shutil.copyfileobj(source, target)
+                    preview = get_or_create_pdf_preview(
+                        source_path, document["name"], root, "document"
+                    )
+                    response = FileResponse(
+                        preview.open("rb"),
+                        filename=f"{Path(document['name']).stem}.pdf",
+                        content_type="application/pdf",
+                    )
+            except PreviewConversionError:
+                return Response({"detail": "preview_unavailable"}, status=503)
+        else:
+            response = FileResponse(
+                source,
+                as_attachment=True,
+                filename=document["name"],
+                content_type=DOCX_TYPE,
+            )
+        response["Cache-Control"] = "no-store"
+        return response
 
     def generate_students_excel_report(
         self,
