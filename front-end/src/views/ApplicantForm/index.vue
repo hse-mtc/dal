@@ -264,7 +264,11 @@ class ApplicantForm extends Vue {
         this.applicantData.passport = ap_data.passport;
         this.applicantData.personalDocumentsInfo.tax_id = ap_data.personal_documents_info ? ap_data.personal_documents_info.tax_id : "";
         this.applicantData.personalDocumentsInfo.insurance_number = ap_data.personal_documents_info ? ap_data.personal_documents_info.insurance_number : "";
-        this.applicantData.universityInfo = ap_data.university_info;
+        this.applicantData.universityInfo = {
+          ...ap_data.university_info,
+          course_at_submission: ap_data.course_at_submission,
+        };
+        this.courseRequired = Boolean(ap_data.course_at_submission);
         this.applicantData.universityInfo.program = ap_data.university_info.program.id;
         this.applicantData.recruitmentOffice.title = ap_data.recruitment_office;
         this.applicantData.contactInfo = ap_data.contact_info;
@@ -316,6 +320,7 @@ class ApplicantForm extends Vue {
   }
 
   formSubmitted = false
+  courseRequired = true
   isSubmitting = false
   validationErrors = []
   headers = HEADERS_BY_STEPS
@@ -445,7 +450,9 @@ class ApplicantForm extends Vue {
 
   validate(all = false) {
     this.applicantData = normalizeApplicant(this.applicantData);
-    const errors = validateApplicant(this.applicantData, all ? undefined : [this.step]);
+    const errors = validateApplicant(
+      this.applicantData, all ? undefined : [this.step], { requireCourse: this.courseRequired },
+    );
     this.validationErrors = all ? errors : [
       ...this.validationErrors.filter(error => error.step !== this.step),
       ...errors,
@@ -537,6 +544,7 @@ class ApplicantForm extends Vue {
       }));
 
       const reader = new FileReader();
+      const { course_at_submission: course, ...universityInfo } = this.applicantData.universityInfo;
 
       const data = {
         ...this.applicantData.about,
@@ -546,7 +554,8 @@ class ApplicantForm extends Vue {
         passport: this.applicantData.passport,
         personal_documents_info: this.applicantData.personalDocumentsInfo,
         recruitment_office: this.applicantData.recruitmentOffice.title,
-        university_info: this.applicantData.universityInfo,
+        university_info: universityInfo,
+        course_at_submission: course || null,
         family,
         generate_documents: true,
         ...this.applicantData.agreement,
