@@ -77,6 +77,8 @@ def _make_applicant_detail_row(
     ro = applicant.recruitment_office or ""
     row += [(ro, formats.table_center)]
 
+    row += [(applicant.benefit_bases_display, formats.table_center)]
+
     if fam := applicant.family.all():
         father = fam.filter(type="FA").first()
         mother = fam.filter(type="MO").first()
@@ -196,6 +198,7 @@ def _fill_applicant_detail_header(
         "Паспорт_Код_Подразделения",
         "Паспорт_Дата_Выдачи",
         "Военкомат",
+        "Льготные основания",
         "Отец",
         "Мать",
         "Братья/сестры",
@@ -231,3 +234,4 @@ def set_col_size_details(worksheet: xlsxwriter.Workbook.worksheet_class):
     worksheet.set_column(9, 9, width=100 / 6)
     worksheet.set_column(10, 10, width=100 / 6)
     worksheet.set_column(11, 21, width=250 / 6)
+    worksheet.set_column(22, 22, width=30)
