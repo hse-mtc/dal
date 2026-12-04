@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django import forms
 
 from ams.models.applicants import (
     Applicant,
@@ -33,7 +34,20 @@ class ApplicationProcessAdmin(admin.ModelAdmin):
     ]
 
 
+class ApplicantAdminForm(forms.ModelForm):
+    benefit_bases = forms.MultipleChoiceField(
+        choices=Applicant.BenefitBasis.choices,
+        required=False,
+        label="Льготные основания",
+    )
+
+    class Meta:
+        model = Applicant
+        fields = "__all__"
+
+
 class ApplicantAdmin(admin.ModelAdmin):
+    form = ApplicantAdminForm
     autocomplete_fields = ["application_process"]
     list_display = [
         "id",

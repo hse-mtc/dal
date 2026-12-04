@@ -1,4 +1,5 @@
 import { CAMPUSES } from "@/utils/enums";
+import { APPLICANT_BENEFIT_OPTIONS } from "@/constants/applicantBenefits";
 
 export const STEPS = {
   about: "about",
@@ -204,6 +205,16 @@ export const MILSPECIALTY = {
     title: "Желаемая военная специальность",
     props: { options: [], allowCustom: false },
   },
+  benefit_bases: {
+    component: "select",
+    title: "Льготные основания (при наличии)",
+    props: {
+      options: APPLICANT_BENEFIT_OPTIONS,
+      multiple: true,
+      clearable: true,
+      placeholder: "Не указаны",
+    },
+  },
 };
 
 export const PHOTO = {
@@ -399,7 +410,7 @@ export const devInitData = {
       },
     ],
   },
-  milspecialty: { milspecialty: 8 },
+  milspecialty: { milspecialty: 8, benefit_bases: [] },
   agreement: {
     agreement: true,
     isDataCorrect: true,

@@ -10,6 +10,7 @@ from common.models.personal import (
 )
 from common.models.universities import UniversityInfo
 from django.contrib.auth import get_user_model
+from django.contrib.postgres.fields import ArrayField
 from django.core.validators import (
     MaxValueValidator,
     MinValueValidator,
@@ -119,6 +120,9 @@ class Applicant(models.Model):
         THIRD = 3, "3 курс"
         FOURTH = 4, "4 курс"
 
+    class BenefitBasis(models.TextChoices):
+        SVO = "SVO", "СВО"
+
     class MaritalStatus(models.TextChoices):
         UNKNOWN = "UN", ""
         SINGLE = "SI", "Холост"
@@ -185,6 +189,12 @@ class Applicant(models.Model):
         choices=MaritalStatus.choices,
         blank=False,
     )
+    benefit_bases = ArrayField(
+        models.CharField(max_length=32, choices=BenefitBasis.choices),
+        default=list,
+        blank=True,
+        verbose_name="Льготные основания",
+    )
     photo = models.OneToOneField(
         to=Photo,
         on_delete=models.SET_NULL,
@@ -227,3 +237,8 @@ class Applicant(models.Model):
     @property
     def fullname(self) -> str:
         return " ".join([self.surname, self.name, self.patronymic])
+
+    @property
+    def benefit_bases_display(self) -> str:
+        labels = dict(self.BenefitBasis.choices)
+        return ", ".join(labels[basis] for basis in self.benefit_bases)

@@ -15,7 +15,7 @@
       v-for="({ abbr, title, width, rotate = true }, field) in fields"
       :key="field"
       :column-key="field"
-      :field="data => getCellText(data, field)"
+      :field="field === 'benefit_bases' ? field : data => getCellText(data, field)"
       :header-style="headerStyle(rotate, width)"
       :body-style="`width: ${width}px; height: 110px`"
       :body-class="cellBodyClass(field)"
@@ -90,9 +90,18 @@
       </template>
 
       <template
-        v-if="editableFields.includes(field)"
+        v-if="isEditable(field)"
         #editor="{ data: editorData }"
       >
+        <SelectInput
+          v-if="field === 'benefit_bases'"
+          v-model="editorData.benefit_bases"
+          :options="benefitOptions"
+          multiple
+          clearable
+          placeholder="Не указаны"
+          @change="onUpdate(editorData, field, $event)"
+        />
         <SelectInput
           v-if="field === 'milspecialty'"
           v-model="editorData.milspecialty_id"
@@ -147,6 +156,8 @@ import { SelectInput, SingleCheckbox, NumberInput } from "@/common/inputs";
 import { UserModule } from "@/store";
 import { getMilSpecialtiesSelectableByProgram } from "@/api/reference-book";
 import { getApplicantAdminUrl } from "@/utils/djangoAdmin";
+import { hasPermission } from "@/utils/permissions";
+import { APPLICANT_BENEFIT_OPTIONS, applicantBenefitText } from "@/constants/applicantBenefits";
 import ApplicantDocuments from "./ApplicantDocuments.vue";
 
 const fields = {
@@ -207,6 +218,11 @@ const additionalFields = {
     abbr: "Преимущественное право",
     title: "Преимущественное право",
     width: 100,
+  },
+  benefit_bases: {
+    title: "Льготные основания",
+    width: 180,
+    rotate: false,
   },
   characteristic_handed_over: {
     abbr: "Характеристика",
@@ -312,7 +328,7 @@ class ApplicantsDocuments extends Vue {
   milspecialtyOptionsByProgram = {}
 
   fields = UserModule.email.includes("study.office")
-    ? fields
+    ? { ...fields, benefit_bases: additionalFields.benefit_bases }
     : {
       ...fields,
       ...additionalFields,
@@ -325,7 +341,14 @@ class ApplicantsDocuments extends Vue {
     "medical_examination",
     "prof_psy_selection",
     "milspecialty",
+    "benefit_bases",
   ]
+
+  benefitOptions = APPLICANT_BENEFIT_OPTIONS
+
+  get canEditBenefits() {
+    return hasPermission(["applicants.patch.all"]);
+  }
 
   medicalExaminationOptions = medicalExaminationOptions
   profPsySelection = profPsySelection
@@ -341,7 +364,7 @@ class ApplicantsDocuments extends Vue {
   }
 
   savePrevValue({ data, field }) {
-    this.currentEditingValue = data[field];
+    this.currentEditingValue = Array.isArray(data[field]) ? [...data[field]] : data[field];
   }
 
   milspecialtyOptionsFor(row) {
@@ -436,7 +459,7 @@ class ApplicantsDocuments extends Vue {
 
   cellBodyClass(field) {
     const arr = [];
-    if (this.editableFields.includes(field)) {
+    if (this.isEditable(field)) {
       arr.push(this.$style.editableField);
     }
     if (["index", "fullname"].includes(field)) {
@@ -445,6 +468,10 @@ class ApplicantsDocuments extends Vue {
       arr.push("scrollable-cell");
     }
     return arr.join(" ");
+  }
+
+  isEditable(field) {
+    return this.editableFields.includes(field) && (field !== "benefit_bases" || this.canEditBenefits);
   }
 
   mounted() {
@@ -458,6 +485,9 @@ class ApplicantsDocuments extends Vue {
   }
 
   getCellText(data, field) {
+    if (field === "benefit_bases") {
+      return applicantBenefitText(data.benefit_bases);
+    }
     const getSelectLabel = (value, options) => {
       const option = options.find(item => item.value === value);
 
