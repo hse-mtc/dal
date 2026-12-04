@@ -245,6 +245,7 @@ class ApplicantWithApplicationProcessSerializer(serializers.ModelSerializer):
             "milspecialty",
             "application_process",
             "marital_status",
+            "benefit_bases",
         ]
 
 

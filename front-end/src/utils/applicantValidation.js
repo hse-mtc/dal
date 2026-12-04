@@ -1,3 +1,5 @@
+import { APPLICANT_BENEFIT_OPTIONS } from "@/constants/applicantBenefits";
+
 const empty = value => value === null || value === undefined || value === "";
 export const MAX_PHOTO_SIZE_BYTES = 2 * 1024 * 1024;
 const text = (max, required = true, name = false) => ({ max, required, name });
@@ -58,7 +60,10 @@ export const applicantSchema = {
   father: relative,
   brothers: relative,
   sisters: relative,
-  milspecialty: { milspecialty: { required: true, id: true } },
+  milspecialty: {
+    milspecialty: { required: true, id: true },
+    benefit_bases: { multiple: true, choices: APPLICANT_BENEFIT_OPTIONS.map(option => option.value) },
+  },
   agreement: {
     agreement: { consent: true },
     isDataCorrect: { consent: true },
@@ -100,6 +105,10 @@ export function fieldError(value, rule) {
   }
   if (rule.id) {
     return /^[1-9]\d*$/.test(String(value)) ? "" : "Выберите значение из списка";
+  }
+  if (rule.multiple) {
+    return Array.isArray(value) && value.every(item => rule.choices.includes(item))
+      ? "" : "Выберите значения из списка";
   }
   if (rule.choices && !rule.choices.includes(value)) {
     return "Выберите значение из списка";
@@ -208,8 +217,9 @@ export function applicantApiErrors(payload, family = []) {
     } else if (["image", "photo"].includes(path[0])) {
       step = "photo";
       field = "photo";
-    } else if (path[0] === "milspecialty") {
+    } else if (["milspecialty", "benefit_bases"].includes(path[0])) {
       step = "milspecialty";
+      [field] = path;
     } else if (["agreement", "isDataCorrect"].includes(path[0])) {
       step = "agreement";
     } else if (Object.keys(applicantSchema.about).includes(path[0])) {

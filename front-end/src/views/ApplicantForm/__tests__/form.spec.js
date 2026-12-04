@@ -5,7 +5,8 @@ import lodash from "lodash";
 import GenericForm from "@/common/Form/index.vue";
 import { devInitData } from "@/constants/applicantForm";
 import { normalizeApplicant } from "@/utils/applicantValidation";
-import { postApplicant } from "@/api/applicants";
+import { postApplicant, putApplicant, findApplicant } from "@/api/applicants";
+import { UserModule } from "@/store";
 import ApplicantForm from "../index.vue";
 
 jest.mock("@/store", () => ({ UserModule: { email: "user@example.ru", personId: null } }));
@@ -14,7 +15,9 @@ jest.mock("@/utils/enums", () => ({ CAMPUSES: { MO: "Москва" } }));
 jest.mock("@/common/inputs/Select.vue", () => ({ render: h => h("div") }));
 jest.mock("@/common/inputs/Date.vue", () => ({ render: h => h("div") }));
 jest.mock("@/utils/allowMobileView", () => ({ __esModule: true, default: jest.fn() }));
-jest.mock("@/api/applicants", () => ({ postApplicant: jest.fn(), putApplicant: jest.fn() }));
+jest.mock("@/api/applicants", () => ({
+  postApplicant: jest.fn(), putApplicant: jest.fn(), findApplicant: jest.fn(),
+}));
 jest.mock("@/api/reference-book", () => ({
   getAvailableForApplicantsProgramsByCampus: jest.fn(() => Promise.resolve({ data: [] })),
   getMilSpecialtiesSelectableByProgram: jest.fn(() => Promise.resolve({ data: [] })),
@@ -46,6 +49,8 @@ beforeEach(async() => {
 afterEach(() => {
   wrapper.destroy();
   jest.restoreAllMocks();
+  UserModule.personId = null;
+  UserModule.personType = undefined;
 });
 
 test("submit revalidates hidden steps, displays inline errors and focuses the first field", async() => {
@@ -89,6 +94,49 @@ test("a valid questionnaire is submitted once and shows success", async() => {
   expect(postApplicant).toHaveBeenCalledTimes(1);
   expect(wrapper.vm.formSubmitted).toBe(true);
   expect(wrapper.text()).toContain("Форма успешно отправлена");
+});
+
+test("selected benefit is included in questionnaire submission", async() => {
+  postApplicant.mockResolvedValue({ data: {} });
+  wrapper.vm.applicantData.milspecialty.benefit_bases = ["SVO"];
+  wrapper.vm.submit();
+  await flush();
+  expect(postApplicant.mock.calls[0][0].benefit_bases).toEqual(["SVO"]);
+});
+
+test("saved benefits reload and can be cleared when editing own questionnaire", async() => {
+  const data = normalizeApplicant(devInitData);
+  findApplicant.mockResolvedValue({
+    data: {
+      ...data.about,
+      birth_info: data.birthInfo,
+      passport: data.passport,
+      personal_documents_info: data.personalDocumentsInfo,
+      university_info: { ...data.universityInfo, program: { id: 1 } },
+      recruitment_office: data.recruitmentOffice.title,
+      contact_info: data.contactInfo,
+      photo: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAA1JREFUGFdjULHy/A8AAtQBp1XLiUMAAAAASUVORK5CYII=",
+      milspecialty: { id: 8 },
+      family: [],
+      benefit_bases: ["SVO"],
+    },
+  });
+  UserModule.personId = 42;
+  UserModule.personType = "applicant";
+  wrapper.destroy();
+  wrapper = mount(ApplicantForm, {
+    localVue,
+    mocks: { $route: { query: {}, hash: "" }, lodash },
+    stubs: { "router-link": true },
+  });
+  await flush();
+  expect(wrapper.vm.applicantData.milspecialty.benefit_bases).toEqual(["SVO"]);
+  wrapper.vm.applicantData.milspecialty.benefit_bases = [];
+  wrapper.vm.applicantData.agreement = data.agreement;
+  putApplicant.mockResolvedValue({ data: {} });
+  wrapper.vm.submit();
+  await flush();
+  expect(putApplicant).toHaveBeenCalledWith(42, expect.objectContaining({ benefit_bases: [] }));
 });
 
 test("editing a field clears its stale error", async() => {
