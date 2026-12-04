@@ -43,8 +43,9 @@ class QuerySetScopingMixin(mixins.CreateModelMixin, generics.GenericAPIView):
         :return: filtered QuerySet
         """
 
-        # pylint: disable=too-many-return-statements
+        return self.get_scoped_queryset(self.scoped_permission_class)
 
+    def get_scoped_queryset(self, permission_class) -> QuerySet:
         if self.request.user.is_superuser:
             return self.queryset.all()
 
@@ -52,7 +53,7 @@ class QuerySetScopingMixin(mixins.CreateModelMixin, generics.GenericAPIView):
             return self.queryset.all()
 
         scope = self.request.user.get_perm_scope(
-            self.scoped_permission_class.permission_class, self.request.method
+            permission_class.permission_class, self.request.method
         )
 
         if scope == Permission.Scope.ALL:
@@ -163,6 +164,35 @@ class QuerySetScopingMixin(mixins.CreateModelMixin, generics.GenericAPIView):
             {"detail": "You do not have permission to perform this action."},
             status=status.HTTP_403_FORBIDDEN,
         )
+
+
+class StudentQuerySetScopingMixin(QuerySetScopingMixin):
+    def handle_scope_milfaculty(self, personnel: Personnel):
+        match personnel:
+            case Student() | Teacher():
+                milfaculty = personnel.milfaculty
+            case _:
+                assert False, "Unhandled Personnel type"
+
+        return self.queryset.filter(milgroup__milfaculty=milfaculty)
+
+    def handle_scope_milgroup(self, personnel: Personnel):
+        match personnel:
+            case Student():
+                return self.queryset.filter(milgroup=personnel.milgroup)
+            case Teacher():
+                return self.queryset.filter(milgroup__in=personnel.milgroups.all())
+            case _:
+                assert False, "Unhandled Personnel type"
+
+    def handle_scope_self(self, personnel: Personnel):
+        match personnel:
+            case Student():
+                return self.queryset.filter(user=personnel.user)
+            case Teacher():
+                return self.queryset.none()
+            case _:
+                assert False, "Unhandled Personnel type"
 
 
 class StudentTeacherQuerySetScopingMixin(QuerySetScopingMixin):

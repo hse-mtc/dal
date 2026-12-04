@@ -5,7 +5,11 @@ from django.urls import (
 from rest_framework import routers
 
 from ams.views.applicants import ApplicantViewSet
-from ams.views.physical import ExerciseListView, ExerciseResultViewSet
+from ams.views.physical import (
+    ExerciseListView,
+    ExerciseResultViewSet,
+    ExerciseResultOverridePermission,
+)
 from ams.views.register import RegisterView
 
 router = routers.DefaultRouter()
@@ -28,7 +32,8 @@ exercise_results_detail = ExerciseResultViewSet.as_view(
 exercise_results_override = ExerciseResultViewSet.as_view(
     {
         "post": "override",
-    }
+    },
+    permission_classes=[ExerciseResultOverridePermission],
 )
 
 urlpatterns = [

@@ -84,6 +84,13 @@ class ApplicantDocsPermission(BasePermission):
     scopes = [Permission.Scope.ALL]
 
 
+class ApplicantStoredDocumentsPermission(BasePermission):
+    permission_class = "applicant_documents"
+    view_name_rus = "Сформированные документы абитуриента"
+    methods = ["get"]
+    scopes = [Permission.Scope.ALL]
+
+
 class ApplicantPageNumberPagination(pagination.PageNumberPagination):
     page_size_query_param = "page_size"
 
@@ -164,6 +171,12 @@ class ApplicantViewSet(QuerySetScopingMixin, ModelViewSet):
         qs = super().filter_queryset(queryset)
         return qs.filter(university_info__program__faculty__campus__in=campuses)
 
+    @staticmethod
+    def update_user_campuses(user, campus):
+        if user.get_perm_scope("applicants", "get") != Permission.Scope.ALL:
+            user.campuses = [campus]
+            user.save(update_fields=["campuses"])
+
     def create(self, request, *args, **kwargs):
         # pylint: disable=too-many-locals
 
@@ -171,8 +184,9 @@ class ApplicantViewSet(QuerySetScopingMixin, ModelViewSet):
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        self.request.user.campuses = [self.request.data["university_info"]["campus"]]
-        self.request.user.save()
+        self.update_user_campuses(
+            self.request.user, self.request.data["university_info"]["campus"]
+        )
         if self.is_creation_allowed_by_scope(request.data):
             generate_documents = serializer.validated_data.pop("generate_documents")
             applicant = self.perform_create(serializer)
@@ -195,8 +209,7 @@ class ApplicantViewSet(QuerySetScopingMixin, ModelViewSet):
         request.data["user"] = applicant.user.id
         result = super(ApplicantViewSet, self).update(request, **kwargs)
         applicant.refresh_from_db()
-        applicant.user.campuses = [applicant.university_info.campus]
-        applicant.user.save()
+        self.update_user_campuses(applicant.user, applicant.university_info.campus)
         updated_applicant = Applicant.objects.get(pk=kwargs["pk"])
         generate_documents = request.data.get("generate_documents", False)
 
@@ -290,6 +303,11 @@ class ApplicantViewSet(QuerySetScopingMixin, ModelViewSet):
             return Response(status=status.HTTP_400_BAD_REQUEST)
 
         campus = request.query_params["campus"]
+        if campus not in request.user.campuses or (
+            not request.user.is_superuser
+            and request.user.get_perm_scope("applicants", "get") != Permission.Scope.ALL
+        ):
+            return Response(status=status.HTTP_403_FORBIDDEN)
         year_param = request.query_params.get("mtc_admission_year")
         try:
             year = int(year_param) if year_param is not None else None
@@ -348,7 +366,7 @@ class ApplicantViewSet(QuerySetScopingMixin, ModelViewSet):
         ):
             return Response(status=status.HTTP_400_BAD_REQUEST)
 
-        students = self.get_queryset()
+        students = self.filter_queryset(self.get_queryset())
 
         if "mtc_admission_year" in request.query_params:
             mtc_admission_year = request.query_params["mtc_admission_year"]
@@ -373,7 +391,7 @@ class ApplicantViewSet(QuerySetScopingMixin, ModelViewSet):
     def generate_docs(
         self,
     ) -> Response:
-        applicants = self.get_queryset()
+        applicants = self.filter_queryset(self.get_queryset())
         data = [
             ApplicantSerializer(instance=applicant).data for applicant in applicants
         ]

@@ -1,5 +1,6 @@
 from auth.permissions import BasePermission, Permission
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from drf_spectacular.views import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
@@ -54,16 +55,33 @@ class ExerciseResultViewSet(ModelViewSet):
     permission_classes = [ExerciseResultPermission]
     lookup_field = "exercise_type"
 
+    def _get_applicant(self):
+        queryset = Applicant.objects.all()
+        if not self.request.user.is_superuser:
+            permission_class = (
+                ExerciseResultOverridePermission
+                if self.action == "override"
+                else ExerciseResultPermission
+            )
+            scope = self.request.user.get_perm_scope(
+                permission_class.permission_class, self.request.method
+            )
+            queryset = queryset.filter(
+                university_info__program__faculty__campus__in=self.request.user.campuses
+            )
+            if scope == Permission.Scope.SELF:
+                queryset = queryset.filter(user=self.request.user)
+            elif scope != Permission.Scope.ALL:
+                queryset = queryset.none()
+        return get_object_or_404(queryset, pk=self.kwargs["applicant_pk"])
+
     def get_queryset(self):
-        applicant_pk = self.kwargs["applicant_pk"]
         return ExerciseResult.objects.filter(
-            application_process__applicant__id=applicant_pk
+            application_process=self._get_application_process()
         )
 
     def _get_application_process(self):
-        applicant_pk = self.kwargs["applicant_pk"]
-        applicant = Applicant.objects.get(pk=applicant_pk)
-        return applicant.application_process
+        return self._get_applicant().application_process
 
     def perform_create(self, serializer):
         ap = self._get_application_process()
