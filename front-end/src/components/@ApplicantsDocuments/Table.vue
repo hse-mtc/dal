@@ -2,9 +2,17 @@
   <div :class="$style.root">
     <div :class="$style.toolbar">
       <span :class="$style.hint">Прокручивайте таблицу по горизонтали, чтобы увидеть остальные поля.</span>
-      <el-button icon="el-icon-setting" @click="settingsVisible = true">
-        Столбцы
-      </el-button>
+      <div :class="$style.controls">
+        <el-switch
+          :value="identityPinned"
+          active-text="Закрепить № и ФИО"
+          aria-label="Закрепить № и ФИО"
+          @change="toggleIdentityPin"
+        />
+        <el-button icon="el-icon-setting" @click="settingsVisible = true">
+          Столбцы
+        </el-button>
+      </div>
     </div>
     <el-table
       ref="table"
@@ -26,7 +34,7 @@
         :header-align="column.key === 'index' ? 'center' : 'left'"
         :width="settings.widths[column.key]"
         :min-width="column.minWidth"
-        :fixed="!isMobile && column.required"
+        :fixed="identityPinned && column.required"
       >
         <template #header>
           <span :title="column.description">{{ column.title }}</span>
@@ -143,6 +151,9 @@ export default {
     storageKey() { return UserModule.userId ? `dal:applicants-table:v1:${UserModule.userId}` : null; },
     permittedColumns() { return columns.filter(column => this.availableKeys.includes(column.key)); },
     settings() { return normalizePreferences(this.preferences, this.permittedColumns); },
+    identityPinned() {
+      return typeof this.settings.pinIdentity === "boolean" ? this.settings.pinIdentity : !this.isMobile;
+    },
     visibleColumns() { return this.permittedColumns.filter(column => this.settings.selected.includes(column.key)); },
   },
   watch: {
@@ -176,6 +187,9 @@ export default {
     toggleColumn(key, visible) {
       const selected = visible ? [...this.settings.selected, key] : this.settings.selected.filter(item => item !== key);
       this.saveSettings({ ...this.settings, selected });
+    },
+    toggleIdentityPin(pinIdentity) {
+      this.saveSettings({ ...this.settings, pinIdentity });
     },
     onResize(width, previousWidth, column) {
       this.saveSettings({ ...this.settings, widths: { ...this.settings.widths, [column.columnKey]: width } });
@@ -212,7 +226,10 @@ export default {
 
 <style lang="scss" module>
 .root { min-width: 0; max-width: 100%; }
-.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
+}
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; max-width: 100%; }
 .hint { color: #606b79; font-size: 14px; }
 .table {
   width: 100%;
