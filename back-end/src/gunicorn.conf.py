@@ -8,6 +8,7 @@ workers = 4
 
 # The type of workers to use.
 worker_class = "sync"
+timeout = 360
 
 # The maximum number of requests a worker will process before restarting.
 max_requests = 100

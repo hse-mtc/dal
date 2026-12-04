@@ -6,6 +6,7 @@ from fastapi import BackgroundTasks, FastAPI, Response
 from fastapi.responses import FileResponse
 
 from config import DEBUG, GENERATED_DIR, TEMP_DIR, WATCHDOC_PORT
+from archive_api import router as archive_router
 from proto import Applicant
 from service import WatchDocService
 
@@ -18,12 +19,13 @@ log.basicConfig(
 )
 
 watchdoc = FastAPI()
-wds = WatchDocService()
+watchdoc.include_router(archive_router)
 
 
 @watchdoc.post("/applicants/")
 def post_applicant(applicant: Applicant, background_tasks: BackgroundTasks):
     def closure():
+        wds = WatchDocService()
         email = applicant.contact_info.corporate_email
 
         log.info(f"{email}: generating documents...")
@@ -41,6 +43,7 @@ def post_applicant(applicant: Applicant, background_tasks: BackgroundTasks):
 
 @watchdoc.get("/generate_docs/")
 def get_docs(applicants: list[Applicant], background_tasks: BackgroundTasks):
+    wds = WatchDocService()
     for applicant in applicants:
         email = applicant.contact_info.corporate_email
 
