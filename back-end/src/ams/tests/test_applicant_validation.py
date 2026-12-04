@@ -4,7 +4,7 @@ import base64
 from copy import deepcopy
 from datetime import date
 from io import BytesIO
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 from PIL import Image
@@ -46,6 +46,7 @@ def data():
         "nationality": "Русский",
         "permanent_address": "",
         "marital_status": "Холост",
+        "course_at_submission": 2,
         "recruitment_office": "Военкомат Москвы",
         "birth_info": {"date": "2005-01-01", "country": "Россия", "place": "Москва"},
         "passport": {
@@ -118,6 +119,7 @@ def test_valid_questionnaire_and_non_hse_email(data):
         "citizenship",
         "nationality",
         "marital_status",
+        "course_at_submission",
     ],
 )
 def test_missing_required_fields_are_reported_in_russian(data, field):
@@ -135,6 +137,10 @@ def test_missing_required_fields_are_reported_in_russian(data, field):
         (None, "patronymic", "а" * 65),
         (None, "permanent_address", "а" * 129),
         (None, "marital_status", "UN"),
+        (None, "course_at_submission", 0),
+        (None, "course_at_submission", 5),
+        (None, "course_at_submission", None),
+        (None, "course_at_submission", 2.5),
         (None, "agreement", False),
         (None, "isDataCorrect", False),
         ("birth_info", "date", "2023-02-29"),
@@ -288,3 +294,95 @@ def test_partial_updates_check_dates_against_saved_birth_date():
     )
     assert not serializer.is_valid()
     assert "issue_date" in serializer.errors["passport"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("course", [2, 3])
+def test_course_round_trip_through_documents_and_enrollment(
+    data, course, test_client, test_user, su_client, settings, tmp_path
+):
+    from auth.models import Permission
+    from ams.models.applicants import Applicant
+    from lms.models.common import Milfaculty, Milgroup
+    from lms.models.students import Student
+
+    settings.MEDIA_ROOT = tmp_path
+    faculty = Faculty.objects.create(campus="MO", title="ФКН")
+    program = Program.objects.create(code="09.03.01", title="ИВТ", faculty=faculty)
+    specialty = Milspecialty.objects.create(code="123", available_for=["MO"])
+    for method in ("post", "get", "patch"):
+        test_user.permissions.add(
+            Permission.objects.create(
+                viewset="applicants", method=method, scope=Permission.Scope.SELF
+            )
+        )
+    data["course_at_submission"] = course
+    data["university_info"]["program"] = program.pk
+    data["milspecialty"] = specialty.pk
+    data["generate_documents"] = True
+
+    with patch("ams.views.applicants.requests.post") as send_documents:
+        response = test_client.post(
+            "/api/ams/applicants/", data, content_type="application/json"
+        )
+    assert response.status_code == 201, response.content
+    document_data = send_documents.call_args.kwargs["json"]
+    assert document_data["course_at_submission"] == course
+    assert document_data["university_info"]["graduation_year"] == 2029
+
+    applicant = Applicant.objects.get(user=test_user)
+    admission_year = applicant.application_process.mtc_admission_year
+    url = f"/api/ams/applicants/{applicant.pk}/"
+    response = test_client.patch(
+        url,
+        {"university_info": {**data["university_info"], "group": "БИВ234"}},
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    saved = test_client.get(url).json()
+    assert saved["course_at_submission"] == course
+    assert saved["university_info"]["graduation_year"] == 2029
+
+    response = test_client.patch(
+        url, {"course_at_submission": None}, content_type="application/json"
+    )
+    assert response.status_code == 400
+    assert "course_at_submission" in response.json()
+
+    student_data = test_client.get(url, {"for_student": "true"}).json()
+    student_data["university_info"]["program"] = program.pk
+    milfaculty = Milfaculty.objects.create(title="ВУЦ", abbreviation="ВУЦ")
+    milgroup = Milgroup.objects.create(title="101", milfaculty=milfaculty, weekday=1)
+    student_data["milgroup"] = milgroup.pk
+    response = su_client.post(
+        "/api/lms/students/register_from_applicant/",
+        student_data,
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    student = Student.objects.get(user=test_user)
+    assert student.university_info.graduation_year == 2029
+    applicant.refresh_from_db()
+    assert applicant.course_at_submission == course
+    assert applicant.application_process.mtc_admission_year == admission_year
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("course_data", [{}, {"course_at_submission": None}])
+def test_legacy_questionnaire_can_be_resubmitted_without_inventing_course(
+    data, applicant, settings, tmp_path, course_data
+):
+    settings.MEDIA_ROOT = tmp_path
+    data.pop("course_at_submission")
+    data.update(course_data)
+    data["university_info"]["program"] = applicant.university_info.program_id
+    data["milspecialty"] = applicant.milspecialty_id
+    data["user"] = applicant.user_id
+    data["contact_info"]["corporate_email"] = applicant.contact_info.corporate_email
+    serializer = ApplicantMutateSerializer(instance=applicant, data=data)
+    assert serializer.is_valid(), serializer.errors
+    serializer.validated_data.pop("generate_documents")
+    serializer.save()
+    applicant.refresh_from_db()
+    assert applicant.course_at_submission is None
+    assert applicant.university_info.graduation_year == 2029

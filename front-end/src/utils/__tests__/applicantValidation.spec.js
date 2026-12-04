@@ -34,7 +34,7 @@ const questionnaire = () => ({
   },
   personalDocumentsInfo: { tax_id: "771234567890", insurance_number: "123-456-789 00" },
   universityInfo: {
-    campus: "MO", program: 1, card_id: "123", group: "БИВ123", graduation_year: 2029,
+    campus: "MO", program: 1, card_id: "123", group: "БИВ123", course_at_submission: 2, graduation_year: 2029,
   },
   recruitmentOffice: { title: "Военкомат Москвы" },
   contactInfo: { personal_email: "", personal_phone_number: "" },
@@ -49,6 +49,19 @@ const questionnaire = () => ({
 
 test("accepts a complete questionnaire with optional fields and relatives empty", () => {
   expect(validateApplicant(questionnaire())).toEqual([]);
+});
+
+test("requires a course for new applications and permits unknown legacy courses", () => {
+  const data = questionnaire();
+  data.universityInfo.course_at_submission = null;
+  expect(validateApplicant(data)).toEqual([
+    expect.objectContaining({ step: "universityInfo", field: "course_at_submission" }),
+  ]);
+  expect(validateApplicant(data, undefined, { requireCourse: false })).toEqual([]);
+  data.universityInfo.course_at_submission = 5;
+  expect(validateApplicant(data, undefined, { requireCourse: false })).toEqual([
+    expect.objectContaining({ step: "universityInfo", field: "course_at_submission" }),
+  ]);
 });
 
 test("validates every field, including fields on unmounted steps and every sibling", () => {

@@ -67,6 +67,7 @@ class Milspecialty(BaseModel):
 
 
 class Applicant(Person):
+    course_at_submission: tp.Optional[int] = None
     surname_genitive: str
     name_genitive: str
     patronymic_genitive: tp.Optional[str] = ""

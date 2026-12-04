@@ -181,10 +181,21 @@ export const UNIVERSITY_INFO = {
     title: "Номер группы",
     props: { placeholder: "БИТ 123" },
   },
+  course_at_submission: {
+    component: "select",
+    title: "Курс на момент подачи заявки",
+    props: {
+      options: [1, 2, 3, 4].map(value => ({ value, label: `${value} курс` })),
+      allowCustom: false,
+      clearable: true,
+      placeholder: "Выберите курс",
+      annotation: "Для старых заявок курс может быть не указан",
+    },
+  },
   graduation_year: {
     component: "text",
     title: "Год окончания ВУЗа",
-    props: { placeholder: new Date().getFullYear() + 3 },
+    props: { placeholder: "Например, 2029" },
   },
 };
 
@@ -345,6 +356,7 @@ export const devInitData = {
     card_id: "Номер студенческого билета",
     program: 1,
     group: "БИВ123",
+    course_at_submission: 2,
     graduation_year: new Date().getFullYear() + 3,
   },
   contactInfo: {

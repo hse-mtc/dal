@@ -113,11 +113,23 @@ class ApplicantManager(models.Manager):
 
 
 class Applicant(models.Model):
+    class Course(models.IntegerChoices):
+        FIRST = 1, "1 курс"
+        SECOND = 2, "2 курс"
+        THIRD = 3, "3 курс"
+        FOURTH = 4, "4 курс"
+
     class MaritalStatus(models.TextChoices):
         UNKNOWN = "UN", ""
         SINGLE = "SI", "Холост"
         MARRIED = "MA", "Женат"
 
+    course_at_submission = models.PositiveSmallIntegerField(
+        choices=Course.choices,
+        null=True,
+        blank=True,
+        verbose_name="Курс на момент подачи заявки",
+    )
     surname = models.CharField(max_length=64)
     name = models.CharField(max_length=64)
     patronymic = models.CharField(
