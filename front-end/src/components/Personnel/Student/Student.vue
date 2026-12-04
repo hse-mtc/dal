@@ -18,7 +18,7 @@
       </div>
     </div>
     <div class="row">
-      <StudentGeneral :milgroup="milgroup" />
+      <StudentGeneral :milgroup="milgroup" @saved="fetchStudent" />
     </div>
     <div class="row">
       <StudentExtra :milgroup="milgroup" />
@@ -56,6 +56,7 @@ import StudentNotes from "@/components/Personnel/Student/StudentNotes/StudentNot
 import { UserModule } from "@/store";
 import ChangePasswordForm from "@/components/ChangePasswordForm/ChangePasswordForm.vue";
 import { findStudent } from "@/api/students";
+import allowMobileView from "@/utils/allowMobileView";
 
 export default {
   name: "Student",
@@ -95,9 +96,17 @@ export default {
     },
   },
   async created() {
-    this.student = (await findStudent(this.id)).data;
+    allowMobileView(true);
+    document.querySelector("#app").style.minWidth = "0";
+    await this.fetchStudent();
+  },
+  destroyed() {
+    allowMobileView(false);
   },
   methods: {
+    async fetchStudent() {
+      this.student = (await findStudent(this.id)).data;
+    },
     backToPersonnel() {
       this.$router.push({ name: "Personnel" });
     },

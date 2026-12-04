@@ -1,3 +1,4 @@
+from django.db import transaction
 from rest_framework import serializers
 
 from drf_writable_nested.serializers import WritableNestedModelSerializer
@@ -53,6 +54,22 @@ class StudentSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 
+class StudentContactInfoSerializer(ContactInfoSerializer):
+    personal_phone_number = serializers.RegexField(
+        r"^\+?[78][0-9]{10}$",
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+
+    def validate(self, attrs):
+        phone = attrs.get("personal_phone_number", serializers.empty)
+        attrs = super().validate(attrs)
+        if phone in (None, ""):
+            attrs["personal_phone_number"] = phone
+        return attrs
+
+
 class StudentMutateSerializer(
     WritableNestedModelSerializer,
     PhotoMutateMixin,
@@ -61,7 +78,7 @@ class StudentMutateSerializer(
         queryset=Milgroup.objects.all(),
         required=False,
     )
-    contact_info = ContactInfoSerializer(required=False)
+    contact_info = StudentContactInfoSerializer(required=False)
 
     birth_info = BirthInfoSerializer(required=False)
     passport = PassportSerializer(required=False)
@@ -77,12 +94,78 @@ class StudentMutateSerializer(
         self.create_photo(validated_data)
         return super().create(validated_data)
 
+    @transaction.atomic
     def update(self, instance: Student, validated_data):
-        self.update_photo(instance, validated_data)
-        return super().update(instance, validated_data)
+        self.initial_data = dict(self.initial_data)
+        for name in (
+            "contact_info",
+            "birth_info",
+            "passport",
+            "personal_documents_info",
+            "university_info",
+        ):
+            data = self.initial_data.get(name)
+            if not isinstance(data, dict):
+                continue
+            data = {
+                key: value for key, value in data.items() if key not in ("id", "pk")
+            }
+            related = getattr(instance, name)
+            if related is not None:
+                data["pk"] = related.pk
+            self.initial_data[name] = data
+        replacing_photo = "image" in validated_data
+        old_photo = instance.photo if replacing_photo else None
+        self.create_photo(validated_data)
+        replacement = validated_data.get("photo") if replacing_photo else None
+        try:
+            student = super().update(instance, validated_data)
+        except Exception:
+            if replacement is not None:
+                replacement.image.delete(save=False)
+            raise
+        if old_photo is not None:
+            transaction.on_commit(old_photo.delete)
+        return student
 
     def validate(self, attrs):
         return super().validate(attrs)
+
+
+class StudentPersonalDataMutateSerializer(StudentMutateSerializer):
+    nested_fields = {
+        "birth_info": {"date"},
+        "contact_info": {"personal_email", "personal_phone_number"},
+        "passport": {"series", "code", "ufms_name", "ufms_code", "issue_date"},
+        "university_info": {"program", "group", "card_id", "graduation_year"},
+    }
+
+    class Meta(StudentMutateSerializer.Meta):
+        fields = [
+            "surname",
+            "name",
+            "patronymic",
+            "birth_info",
+            "contact_info",
+            "passport",
+            "university_info",
+            "citizenship",
+            "permanent_address",
+        ]
+
+    def to_internal_value(self, data):
+        attrs = super().to_internal_value(data)
+        message = "This field cannot be edited with personal-data permission."
+        errors = {name: [message] for name in data if name not in self.fields}
+        for name, allowed in self.nested_fields.items():
+            nested = data.get(name)
+            if isinstance(nested, dict):
+                protected = {key: [message] for key in nested if key not in allowed}
+                if protected:
+                    errors[name] = protected
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
 
 
 class StudentShortSerializer(serializers.ModelSerializer):
