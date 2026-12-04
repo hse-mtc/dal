@@ -10,6 +10,7 @@ const {
     applicationsCSPExport,
     applicationsDETExport,
     applicationsSTUDExport,
+    documents,
     exercises,
     exerciseResults,
   },
@@ -120,4 +121,18 @@ export const updateExerciseResult = (applicantId, exerciseType, data) => request
 export const deleteExerciseResult = (applicantId, exerciseType) => request({
   url: `${BASE_API_URL}${exerciseResults}${applicantId}/exercise-results/${exerciseType}/`,
   method: "DELETE",
+});
+
+export const getApplicantDocuments = id => request({
+  url: `${BASE_API_URL}${applicants}${id}/${documents}`,
+  method: "GET",
+  timeout: 130000,
+});
+
+export const getApplicantDocument = (id, documentId, preview = false) => request({
+  url: `${BASE_API_URL}${applicants}${id}/${documents}${documentId}/`,
+  method: "GET",
+  params: preview ? { preview: 1 } : {},
+  responseType: "blob",
+  timeout: 330000,
 });

@@ -10,7 +10,7 @@ module.exports = {
   },
   coverageReporters: ["text"],
   testEnvironment: "jsdom",
-  moduleFileExtensions: ["js", "json", "vue"],
+  moduleFileExtensions: ["js", "json", "vue", "ts"],
   transform: {
     // process `*.vue` files with `vue-jest`
     ".*\\.(vue)$": "vue-jest",
