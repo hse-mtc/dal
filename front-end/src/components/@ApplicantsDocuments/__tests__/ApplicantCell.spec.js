@@ -80,17 +80,26 @@ test("benefit multi-select preserves the previous array on failure and saves a r
   const onChange = jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   const wrapper = mount(ApplicantCell, {
     localVue,
-    propsData: { row, column, options: column.options, editable: true, onChange },
+    stubs: {
+      "el-select": {
+        name: "ElSelect",
+        props: ["multiple", "value"],
+        render: h => h("div"),
+      },
+    },
+    propsData: {
+      row, column, options: column.options, editable: true, onChange,
+    },
   });
   await wrapper.find("button").trigger("click");
   expect(wrapper.find({ name: "ElSelect" }).props("multiple")).toBe(true);
-  wrapper.find({ name: "SelectInput" }).vm.$emit("change", ["SVO"]);
+  wrapper.find({ name: "ElSelect" }).vm.$emit("input", ["SVO"]);
   await flush();
   expect(row.benefit_bases).toEqual([]);
   expect(wrapper.text()).toContain("Не указаны");
   expect(wrapper.find("[role=alert]").exists()).toBe(true);
   await wrapper.find("button").trigger("click");
-  wrapper.find({ name: "SelectInput" }).vm.$emit("change", ["SVO"]);
+  wrapper.find({ name: "ElSelect" }).vm.$emit("input", ["SVO"]);
   await flush();
   expect(row.benefit_bases).toEqual(["SVO"]);
   expect(wrapper.text()).toContain("СВО");
