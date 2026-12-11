@@ -22,13 +22,16 @@ test("changing filtered applicant rows does not show a previous applicant's pend
     .mockResolvedValueOnce({ data: [{ id: "b", name: "B.docx" }] });
   const wrapper = mount(Table, {
     localVue,
-    mocks: { $style: {} },
+    mocks: { $style: {}, $route: { query: { campus: "MO", search: "Applicant" } } },
     propsData: {
       data: [{ id: 1, fullname: "Applicant A" }], startIndex: 0, onChange: jest.fn(), availableKeys: ["fullname"],
     },
-    stubs: { "el-button": true, "el-dialog": true },
+    stubs: { "el-button": true, "el-dialog": true, "router-link": { name: "RouterLink", props: ["to"], render: h => h("a") } },
   });
   await Vue.nextTick();
+  expect(wrapper.find({ name: "RouterLink" }).props("to")).toEqual({
+    name: "ApplicantCard", params: { applicantId: 1 }, query: { campus: "MO", search: "Applicant" },
+  });
   const first = wrapper.find(ApplicantDocuments).vm;
   first.open();
   first.visible = false;

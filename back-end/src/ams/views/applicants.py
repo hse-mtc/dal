@@ -53,6 +53,11 @@ from ams.serializers.applicants import (
     ApplicantMilspecialtyMutateSerializer,
 )
 
+from ams.serializers.applicant_card import (
+    ApplicantCardReadSerializer,
+    ApplicantCardWriteSerializer,
+)
+
 from ams.filters.applicants import ApplicantFilter
 
 from lms.models.students import Student
@@ -75,6 +80,9 @@ class XLSXRenderer(BaseRenderer):
 
     def render(self, data, accepted_media_type=None, renderer_context=None):
         return data
+
+
+from rest_framework.exceptions import PermissionDenied
 
 
 class ApplicantPermission(BasePermission):
@@ -158,6 +166,21 @@ class ApplicantViewSet(QuerySetScopingMixin, ModelViewSet):
         return False
 
     def get_serializer_class(self):
+        if (
+            self.action in ("retrieve", "partial_update")
+            and self.request.query_params.get("for_edit") == "true"
+        ):
+            if (
+                not self.request.user.is_superuser
+                and self.request.user.get_perm_scope("applicants", self.request.method)
+                != Permission.Scope.ALL
+            ):
+                raise PermissionDenied()
+            return (
+                ApplicantCardReadSerializer
+                if self.action == "retrieve"
+                else ApplicantCardWriteSerializer
+            )
         if (
             self.action == "retrieve"
             and self.request.query_params.get("for_student") == "true"

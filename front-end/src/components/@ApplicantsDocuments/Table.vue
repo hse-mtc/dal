@@ -52,7 +52,11 @@
             ><i class="el-icon-setting" /></a>
           </div>
           <div v-else-if="column.key === 'fullname'" :class="$style.fullnameCell">
-            <span>{{ row.fullname }}</span>
+            <router-link
+:to="{ name: 'ApplicantCard', params: { applicantId: row.id }, query: $route.query }"
+              :class="$style.applicantLink">
+              {{ row.fullname }}
+            </router-link>
             <ApplicantDocuments
               :key="row.id"
               :applicant-id="row.id"
@@ -241,6 +245,7 @@ export default {
 }
 .indexCell { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .fullnameCell { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.applicantLink { color: #235d9c; text-decoration: underline; text-underline-offset: 3px; }
 .adminButton { color: #235d9c; padding: 4px; }
 .settingsList { max-height: 50vh; overflow-y: auto; }
 .setting {
