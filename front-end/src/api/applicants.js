@@ -79,6 +79,14 @@ export const findApplicant = id => request({
   method: "GET",
 });
 
+export const findApplicantCard = id => request({
+  url: `${BASE_API_URL}${applicants}${id}/`, method: "GET", params: { for_edit: true },
+});
+
+export const patchApplicantCard = (id, data) => request({
+  url: `${BASE_API_URL}${applicants}${id}/`, method: "PATCH", params: { for_edit: true }, data,
+});
+
 export const findApplicantForStudent = id => request({
   url: `${BASE_API_URL}${applicants}${id}/`,
   method: "GET",

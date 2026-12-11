@@ -336,6 +336,13 @@ export const constantRoutes = [
         meta: { title: "Учет поступления документов", icon: "table", permissions: ["applicants.get.all"] },
       },
       {
+        path: "applications/:applicantId/",
+        name: "ApplicantCard",
+        component: () => import("@/components/ApplicantCard/ApplicantCard.vue"),
+        meta: { title: "Карточка поступающего", permissions: ["applicants.get.all"] },
+        hidden: true,
+      },
+      {
         path: "/applicant-homepage/",
         name: "ApplicantHomePage",
         component: () => import("@/views/ApplicantHomePage/index.vue"),

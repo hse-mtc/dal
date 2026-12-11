@@ -3,7 +3,7 @@ import VueRouter from "vue-router";
 import App from "../App.vue";
 import allowMobileView from "../utils/allowMobileView";
 
-test("leaving the applicant form keeps the applications route at device width", async() => {
+test.each(["applications", "ApplicantCard"])("leaving the applicant form keeps %s at device width", async routeName => {
   const localVue = createLocalVue();
   localVue.use(VueRouter);
   document.head.innerHTML = "<meta name=\"viewport\" content=\"width=device-width\">";
@@ -14,7 +14,7 @@ test("leaving the applicant form keeps the applications route at device width", 
         name: "ApplicantForm",
         component: { render: h => h("div"), destroyed() { allowMobileView(false); } },
       },
-      { path: "/applications", name: "applications", component: { render: h => h("table") } },
+      { path: "/applications", name: routeName, component: { render: h => h("table") } },
     ],
   });
   const wrapper = mount(App, { localVue, router, attachToDocument: true });
