@@ -189,7 +189,6 @@ export const UNIVERSITY_INFO = {
       allowCustom: false,
       clearable: true,
       placeholder: "Выберите курс",
-      annotation: "Для старых заявок курс может быть не указан",
     },
   },
   graduation_year: {
