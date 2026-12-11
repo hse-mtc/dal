@@ -142,7 +142,11 @@ export const columns = Object.entries({ ...baseFields, ...admissionFields }).map
     : ({
       mean_grade: "number", milspecialty: "milspecialty", medical_examination: "select", prof_psy_selection: "select", benefit_bases: "multiple",
     })[key],
-  options: ({ medical_examination: medicalExaminationOptions, prof_psy_selection: profPsySelection, benefit_bases: APPLICANT_BENEFIT_OPTIONS })[key],
+  options: ({
+    medical_examination: medicalExaminationOptions,
+    prof_psy_selection: profPsySelection,
+    benefit_bases: APPLICANT_BENEFIT_OPTIONS,
+  })[key],
 }));
 
 export function cellText(row, column) {

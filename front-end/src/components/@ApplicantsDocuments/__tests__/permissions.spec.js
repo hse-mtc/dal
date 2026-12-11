@@ -12,6 +12,8 @@ jest.mock("@/store", () => ({
   },
 }));
 jest.mock("@/utils/request", () => jest.fn());
+jest.mock("@/utils/enums", () => ({ CAMPUSES: { MO: "Москва" }, APPLICATIONS_EXPORT_OPTIONS: {} }));
+jest.mock("@/utils/djangoAdmin", () => ({ getApplicantAdminUrl: jest.fn() }));
 
 const localVue = createLocalVue();
 localVue.use(ElementUI);
@@ -25,6 +27,7 @@ function mountPage() {
   return shallowMount({ ...ApplicantsDocuments, beforeCreate: undefined, created: undefined }, {
     localVue,
     mocks: { $style: {}, $route: { query: {} } },
+    stubs: { TextInput: { render: h => h("input") } },
   });
 }
 
@@ -80,13 +83,20 @@ test("staff actions retain their staff gate in the table adapter", () => {
 });
 
 test("benefits survive list mapping and save through the applicant detail endpoint", async() => {
-  request.mockResolvedValueOnce({ data: { count: 1, results: [{ id: 8, birth_date: "2000-01-01", benefit_bases: ["SVO"], application_process: {} }] } });
+  request.mockResolvedValueOnce({
+    data: {
+      count: 1,
+      results: [{
+        id: 8, birth_date: "2000-01-01", benefit_bases: ["SVO"], application_process: {},
+      }],
+    },
+  });
   const page = { currentPage: 1, pageSize: 10 };
   await ApplicantsDocuments.methods.fetchData.call(page);
   expect(page.data[0].benefit_bases).toEqual(["SVO"]);
   request.mockResolvedValueOnce({});
   expect(await ApplicantsDocuments.methods.onUpdate.call({}, { id: 8, key: "benefit_bases", value: [] })).toBe(true);
-  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ url: "/api/ams/applicants/8/", method: "PATCH", data: { benefit_bases: [] } }));
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ url: "api/ams/applicants/8/", method: "PATCH", data: { benefit_bases: [] } }));
 });
 
 test("applicant membership does not hide explicitly granted office navigation", () => {

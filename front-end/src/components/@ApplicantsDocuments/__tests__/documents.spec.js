@@ -1,5 +1,6 @@
 /* global jest */
-import { mount } from "@vue/test-utils";
+import { createLocalVue, mount } from "@vue/test-utils";
+import ElementUI from "element-ui";
 import Vue from "vue";
 import { getApplicantDocuments } from "@/api/applicants";
 import Table from "../Table.vue";
@@ -12,30 +13,22 @@ jest.mock("@/utils/djangoAdmin", () => ({ getApplicantAdminUrl: () => "/admin/" 
 jest.mock("@/common/inputs", () => ({ SelectInput: {}, SingleCheckbox: {}, NumberInput: {} }));
 jest.mock("@/api/reference-book", () => ({ getMilSpecialtiesSelectableByProgram: jest.fn() }));
 
-const PrimeTable = {
-  props: ["value"],
-  provide() { return { row: () => this.value[0] }; },
-  render(h) { return h("div", this.$slots.default); },
-};
-const PrimeColumn = {
-  props: ["columnKey"],
-  inject: ["row"],
-  render(h) {
-    return h("div", this.columnKey === "fullname"
-      ? this.$scopedSlots.body({ data: this.row(), index: 0 }) : []);
-  },
-};
+const localVue = createLocalVue();
+localVue.use(ElementUI);
 
 test("changing filtered applicant rows does not show a previous applicant's pending documents", async() => {
   let finishFirst;
   getApplicantDocuments.mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }))
     .mockResolvedValueOnce({ data: [{ id: "b", name: "B.docx" }] });
   const wrapper = mount(Table, {
-    propsData: { data: [{ id: 1, fullname: "Applicant A" }], startIndex: 0 },
-    stubs: {
-      PrimeTable, PrimeColumn, "el-button": true, "el-dialog": true, "el-tooltip": true, "el-popover": true,
+    localVue,
+    mocks: { $style: {} },
+    propsData: {
+      data: [{ id: 1, fullname: "Applicant A" }], startIndex: 0, onChange: jest.fn(), availableKeys: ["fullname"],
     },
+    stubs: { "el-button": true, "el-dialog": true },
   });
+  await Vue.nextTick();
   const first = wrapper.find(ApplicantDocuments).vm;
   first.open();
   first.visible = false;
